@@ -23,6 +23,7 @@ from app.api.attachment_api import router as attachment_router
 from app.api.dashboard_api import router as dashboard_router
 from app.api.favorite_api import router as favorite_router
 from app.api.notification_api import router as notification_router
+from app.api.ai_api import router as ai_router
 
 Base.metadata.create_all(bind=engine)
 
@@ -42,6 +43,7 @@ app.include_router(attachment_router)
 app.include_router(dashboard_router)
 app.include_router(favorite_router)
 app.include_router(notification_router)
+app.include_router(ai_router)
 
 
 @app.get("/")
