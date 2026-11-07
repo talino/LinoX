@@ -10,29 +10,19 @@ from app.models.page_version import PageVersion
 from app.models.comment import Comment
 from app.models.attachment import Attachment
 from app.models.favorite import Favorite
+from app.models.notification import Notification
 
 from app.api.user_api import router as user_router
 from app.api.auth_api import router as auth_router
 from app.api.space_api import router as space_router
 from app.api.page_api import router as page_router
-from app.api.page_version_api import (
-    router as page_version_router
-)
-from app.api.search_api import (
-    router as search_router
-)
-from app.api.comment_api import (
-    router as comment_router
-)
-from app.api.attachment_api import (
-    router as attachment_router
-)
-from app.api.dashboard_api import (
-    router as dashboard_router
-)
-from app.api.favorite_api import (
-    router as favorite_router
-)
+from app.api.page_version_api import router as page_version_router
+from app.api.search_api import router as search_router
+from app.api.comment_api import router as comment_router
+from app.api.attachment_api import router as attachment_router
+from app.api.dashboard_api import router as dashboard_router
+from app.api.favorite_api import router as favorite_router
+from app.api.notification_api import router as notification_router
 
 Base.metadata.create_all(bind=engine)
 
@@ -51,6 +41,7 @@ app.include_router(comment_router)
 app.include_router(attachment_router)
 app.include_router(dashboard_router)
 app.include_router(favorite_router)
+app.include_router(notification_router)
 
 
 @app.get("/")
