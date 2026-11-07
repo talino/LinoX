@@ -9,6 +9,7 @@ from app.models.page import Page
 from app.models.page_version import PageVersion
 from app.models.comment import Comment
 from app.models.attachment import Attachment
+from app.models.favorite import Favorite
 
 from app.api.user_api import router as user_router
 from app.api.auth_api import router as auth_router
@@ -29,6 +30,9 @@ from app.api.attachment_api import (
 from app.api.dashboard_api import (
     router as dashboard_router
 )
+from app.api.favorite_api import (
+    router as favorite_router
+)
 
 Base.metadata.create_all(bind=engine)
 
@@ -46,6 +50,7 @@ app.include_router(search_router)
 app.include_router(comment_router)
 app.include_router(attachment_router)
 app.include_router(dashboard_router)
+app.include_router(favorite_router)
 
 
 @app.get("/")
