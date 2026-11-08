@@ -1,15 +1,34 @@
 import { useState } from "react";
 import { api } from "../api/api";
 
+type Message = {
+  type: "user" | "ai";
+  text: string;
+};
+
 export default function AI() {
 
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] =
+    useState("");
 
-  const [answer, setAnswer] = useState("");
-
-  const [sources, setSources] = useState<any[]>([]);
+  const [messages, setMessages] =
+    useState<Message[]>([]);
 
   async function askAI() {
+
+    if (!question.trim()) return;
+
+    const currentQuestion = question;
+
+    setMessages((old) => [
+      ...old,
+      {
+        type: "user",
+        text: currentQuestion
+      }
+    ]);
+
+    setQuestion("");
 
     try {
 
@@ -18,22 +37,30 @@ export default function AI() {
         null,
         {
           params: {
-            question
+            question: currentQuestion
           }
         }
       );
 
-      setAnswer(response.data.answer);
-
-      setSources(
-        response.data.sources || []
-      );
+      setMessages((old) => [
+        ...old,
+        {
+          type: "ai",
+          text: response.data.answer
+        }
+      ]);
 
     } catch (error) {
 
       console.error(error);
 
-      alert("Erro ao consultar a AI");
+      setMessages((old) => [
+        ...old,
+        {
+          type: "ai",
+          text: "Erro ao consultar a AI."
+        }
+      ]);
 
     }
 
@@ -43,7 +70,7 @@ export default function AI() {
     <div>
       <h1
         style={{
-          fontSize: "56px",
+          fontSize: "48px",
           marginBottom: "30px"
         }}
       >
@@ -62,7 +89,7 @@ export default function AI() {
           onChange={(e) =>
             setQuestion(e.target.value)
           }
-          placeholder="Faça uma pergunta..."
+          placeholder="Pergunte qualquer coisa..."
           style={{
             flex: 1,
             padding: "12px",
@@ -77,41 +104,41 @@ export default function AI() {
           onClick={askAI}
           style={{
             backgroundColor: "#4ADE80",
-            border: "none",
-            borderRadius: "8px",
             padding: "12px 20px",
-            fontWeight: "bold",
-            cursor: "pointer"
+            borderRadius: "8px",
+            border: "none",
+            cursor: "pointer",
+            fontWeight: "bold"
           }}
         >
-          Perguntar
+          Enviar
         </button>
       </div>
 
-      {answer && (
-        <div
-          style={{
-            backgroundColor: "#1F2937",
-            padding: "20px",
-            borderRadius: "12px"
-          }}
-        >
-          <h2>Resposta</h2>
+      {messages.map(
+        (message, index) => (
+          <div
+            key={index}
+            style={{
+              backgroundColor:
+                message.type === "user"
+                  ? "#2563EB"
+                  : "#1F2937",
 
-          <p>{answer}</p>
+              padding: "16px",
+              borderRadius: "12px",
+              marginBottom: "12px"
+            }}
+          >
+            <strong>
+              {message.type === "user"
+                ? "Você"
+                : "LinoX"}
+            </strong>
 
-          <h3>Fontes</h3>
-
-          <ul>
-            {sources.map(
-              (source, index) => (
-                <li key={index}>
-                  {source}
-                </li>
-              )
-            )}
-          </ul>
-        </div>
+            <p>{message.text}</p>
+          </div>
+        )
       )}
     </div>
   );

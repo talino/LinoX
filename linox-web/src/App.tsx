@@ -5,19 +5,17 @@ import Dashboard from "./pages/Dashboard";
 import Spaces from "./pages/Spaces";
 import Pages from "./pages/Pages";
 import Search from "./pages/Search";
+import Favorites from "./pages/Favorites";
+import Notifications from "./pages/Notifications";
 import AI from "./pages/AI";
 
 export default function App() {
-
   const [logged, setLogged] = useState(false);
-
   const [screen, setScreen] = useState("dashboard");
 
   if (!logged) {
     return (
-      <Login
-        onLogin={() => setLogged(true)}
-      />
+      <Login onLogin={() => setLogged(true)} />
     );
   }
 
@@ -98,6 +96,26 @@ export default function App() {
             marginBottom: "15px",
             cursor: "pointer"
           }}
+          onClick={() => setScreen("favorites")}
+        >
+          ⭐ Favoritos
+        </div>
+
+        <div
+          style={{
+            marginBottom: "15px",
+            cursor: "pointer"
+          }}
+          onClick={() => setScreen("notifications")}
+        >
+          🔔 Notificações
+        </div>
+
+        <div
+          style={{
+            marginBottom: "15px",
+            cursor: "pointer"
+          }}
           onClick={() => setScreen("ai")}
         >
           🤖 AI
@@ -127,9 +145,17 @@ export default function App() {
         }}
       >
         {screen === "dashboard" && <Dashboard />}
+
         {screen === "spaces" && <Spaces />}
+
         {screen === "pages" && <Pages />}
+
         {screen === "search" && <Search />}
+
+        {screen === "favorites" && <Favorites />}
+
+        {screen === "notifications" && <Notifications />}
+
         {screen === "ai" && <AI />}
       </main>
     </div>
