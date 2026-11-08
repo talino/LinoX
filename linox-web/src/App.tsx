@@ -10,12 +10,18 @@ import Notifications from "./pages/Notifications";
 import AI from "./pages/AI";
 
 export default function App() {
-  const [logged, setLogged] = useState(false);
+
+  const [logged, setLogged] = useState(
+    !!localStorage.getItem("token")
+  );
+
   const [screen, setScreen] = useState("dashboard");
 
   if (!logged) {
     return (
-      <Login onLogin={() => setLogged(true)} />
+      <Login
+        onLogin={() => setLogged(true)}
+      />
     );
   }
 
@@ -39,7 +45,7 @@ export default function App() {
         <h1
           style={{
             fontSize: "32px",
-            marginBottom: "30px"
+            marginBottom: "10px"
           }}
         >
           <span style={{ color: "#FFFFFF" }}>
@@ -50,6 +56,15 @@ export default function App() {
             X
           </span>
         </h1>
+
+        <div
+          style={{
+            marginBottom: "25px",
+            color: "#9CA3AF"
+          }}
+        >
+          Administrador
+        </div>
 
         <div
           style={{
@@ -130,8 +145,11 @@ export default function App() {
             cursor: "pointer"
           }}
           onClick={() => {
+
             localStorage.removeItem("token");
+
             window.location.reload();
+
           }}
         >
           🚪 Sair

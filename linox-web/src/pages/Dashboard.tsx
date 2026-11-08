@@ -11,32 +11,66 @@ export default function Dashboard() {
 
   async function loadDashboard() {
 
-    const response = await api.get(
-      "http://127.0.0.1:8000/dashboard/"
-    );
+    try {
 
-    setData(response.data);
+      const response = await api.get(
+        "http://127.0.0.1:8000/dashboard/"
+      );
+
+      setData(response.data);
+
+    } catch (error) {
+
+      console.error(error);
+
+      alert("Erro ao carregar dashboard");
+
+    }
+
   }
 
   if (!data) {
-    return <h1>Carregando...</h1>;
+
+    return (
+      <h1>Carregando Dashboard...</h1>
+    );
+
   }
 
   return (
     <div>
-      <h1
+      <div
         style={{
+          background: "#1F2937",
+          padding: "24px",
+          borderRadius: "16px",
           marginBottom: "30px"
         }}
       >
-        Dashboard
-      </h1>
+        <h1
+          style={{
+            marginBottom: "10px"
+          }}
+        >
+          Bem-vindo ao LinoX
+        </h1>
+
+        <p
+          style={{
+            color: "#9CA3AF"
+          }}
+        >
+          Plataforma inteligente de conhecimento corporativo.
+        </p>
+      </div>
 
       <div
         style={{
-          display: "flex",
+          display: "grid",
+          gridTemplateColumns:
+            "repeat(auto-fit, minmax(220px, 1fr))",
           gap: "20px",
-          flexWrap: "wrap"
+          marginBottom: "40px"
         }}
       >
         <Card
@@ -70,13 +104,7 @@ export default function Dashboard() {
         />
       </div>
 
-      <h2
-        style={{
-          marginTop: "40px"
-        }}
-      >
-        Páginas Recentes
-      </h2>
+      <h2>Páginas Recentes</h2>
 
       {data.recent_pages.map(
         (page: any) => (
@@ -84,12 +112,14 @@ export default function Dashboard() {
             key={page.id}
             style={{
               background: "#1F2937",
-              padding: "15px",
-              borderRadius: "8px",
-              marginBottom: "10px"
+              padding: "18px",
+              borderRadius: "12px",
+              marginBottom: "12px"
             }}
           >
-            {page.title}
+            <strong>
+              {page.title}
+            </strong>
           </div>
         )
       )}
@@ -104,20 +134,29 @@ function Card({
   title: string;
   value: number;
 }) {
+
   return (
     <div
       style={{
         background: "#1F2937",
-        padding: "20px",
-        borderRadius: "12px",
-        minWidth: "180px"
+        padding: "24px",
+        borderRadius: "16px"
       }}
     >
-      <h3>{title}</h3>
+      <h3
+        style={{
+          color: "#9CA3AF",
+          marginBottom: "10px"
+        }}
+      >
+        {title}
+      </h3>
 
       <h1
         style={{
-          color: "#4ADE80"
+          color: "#4ADE80",
+          margin: 0,
+          fontSize: "42px"
         }}
       >
         {value}

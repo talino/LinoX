@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/api";
+import PageViewer from "./PageViewer";
 
 export default function Pages() {
 
   const [pages, setPages] = useState<any[]>([]);
+  const [selectedPage, setSelectedPage] =
+    useState<any>(null);
 
   useEffect(() => {
     loadPages();
@@ -29,6 +32,16 @@ export default function Pages() {
 
   }
 
+  if (selectedPage) {
+
+    return (
+      <PageViewer
+        page={selectedPage}
+      />
+    );
+
+  }
+
   return (
     <div>
       <h1
@@ -40,14 +53,18 @@ export default function Pages() {
         Pages
       </h1>
 
-      {pages.map((page) => (
+      {pages.map((page: any) => (
         <div
           key={page.id}
+          onClick={() =>
+            setSelectedPage(page)
+          }
           style={{
             background: "#1F2937",
             padding: "20px",
             borderRadius: "12px",
-            marginBottom: "12px"
+            marginBottom: "12px",
+            cursor: "pointer"
           }}
         >
           <h3>{page.title}</h3>
@@ -57,7 +74,7 @@ export default function Pages() {
               color: "#9CA3AF"
             }}
           >
-            {page.content}
+            Clique para visualizar
           </p>
         </div>
       ))}
