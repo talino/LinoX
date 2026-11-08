@@ -11,63 +11,117 @@ export default function Dashboard() {
 
   async function loadDashboard() {
 
-    try {
+    const response = await api.get(
+      "http://127.0.0.1:8000/dashboard/"
+    );
 
-      const response = await api.get(
-        "http://127.0.0.1:8000/dashboard/"
-      );
-
-      setData(response.data);
-
-    } catch (error) {
-
-      console.error(error);
-
-      alert("Erro ao carregar dashboard");
-    }
+    setData(response.data);
   }
 
   if (!data) {
-
-    return (
-      <h1>Carregando Dashboard...</h1>
-    );
-
+    return <h1>Carregando...</h1>;
   }
 
   return (
+    <div>
+      <h1
+        style={{
+          marginBottom: "30px"
+        }}
+      >
+        Dashboard
+      </h1>
+
+      <div
+        style={{
+          display: "flex",
+          gap: "20px",
+          flexWrap: "wrap"
+        }}
+      >
+        <Card
+          title="Usuários"
+          value={data.stats.users}
+        />
+
+        <Card
+          title="Spaces"
+          value={data.stats.spaces}
+        />
+
+        <Card
+          title="Páginas"
+          value={data.stats.pages}
+        />
+
+        <Card
+          title="Comentários"
+          value={data.stats.comments}
+        />
+
+        <Card
+          title="Anexos"
+          value={data.stats.attachments}
+        />
+
+        <Card
+          title="Favoritos"
+          value={data.stats.favorites}
+        />
+      </div>
+
+      <h2
+        style={{
+          marginTop: "40px"
+        }}
+      >
+        Páginas Recentes
+      </h2>
+
+      {data.recent_pages.map(
+        (page: any) => (
+          <div
+            key={page.id}
+            style={{
+              background: "#1F2937",
+              padding: "15px",
+              borderRadius: "8px",
+              marginBottom: "10px"
+            }}
+          >
+            {page.title}
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+function Card({
+  title,
+  value
+}: {
+  title: string;
+  value: number;
+}) {
+  return (
     <div
       style={{
-        padding: "40px",
-        color: "white"
+        background: "#1F2937",
+        padding: "20px",
+        borderRadius: "12px",
+        minWidth: "180px"
       }}
     >
-      <h1>LinoX Dashboard</h1>
+      <h3>{title}</h3>
 
-      <h2>Estatísticas</h2>
-
-      <p>Usuários: {data.stats.users}</p>
-      <p>Spaces: {data.stats.spaces}</p>
-      <p>Páginas: {data.stats.pages}</p>
-      <p>Comentários: {data.stats.comments}</p>
-      <p>Anexos: {data.stats.attachments}</p>
-      <p>Favoritos: {data.stats.favorites}</p>
-      <p>Notificações: {data.stats.notifications}</p>
-
-      <h2>Páginas Recentes</h2>
-
-      {data.recent_pages.map((page: any) => (
-        <div
-          key={page.id}
-          style={{
-            padding: "10px",
-            border: "1px solid #333",
-            marginBottom: "10px"
-          }}
-        >
-          {page.title}
-        </div>
-      ))}
+      <h1
+        style={{
+          color: "#4ADE80"
+        }}
+      >
+        {value}
+      </h1>
     </div>
   );
 }
