@@ -3,4 +3,37 @@ node_modules/
 __pycache__/
 .env
 dist/
+build/# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Bancos locais
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Configuracoes e segredos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*secret*.json
+*credentials*.json
+
+# React / Node
+node_modules/
+dist/
 build/
+coverage/
+.vite/
+
+# Arquivos temporarios
+*.log
+*.zip
+.DS_Store
+Thumbs.db

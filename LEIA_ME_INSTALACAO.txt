@@ -1,0 +1,24 @@
+LINOX — ATUALIZAÇÃO DO PAINEL ADMINISTRATIVO POR ABAS
+
+Novidade: 4 abas (Usuários, Permissões, Espaços e Squads).
+Os demais arquivos do frontend e do backend NÃO são alterados. O banco de dados é preservado.
+
+PASSOS
+1. Faça uma cópia de C:\Projetos\Linox.
+2. Feche o terminal npm run dev (Ctrl+C).
+3. Extraia este ZIP na pasta C:\Projetos\Linox com substituição:
+   Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\Linox_Administracao_4_Abas.zip" -DestinationPath "C:\Projetos\Linox" -Force
+4. Terminal:
+   cd C:\Projetos\Linox\linox-web
+   npm run build
+   npm run dev
+5. Atualize o navegador (Ctrl+F5), entre como admin e abra Administração.
+
+TESTE
+- Usuários: conferir usuários / criar apenas um teste fictício.
+- Permissões: selecionar espaço, conferir autorizações; só registrar chamados fictícios.
+- Espaços: conferir os 2 espaços existentes e o formulário de criação.
+- Squads: conferir os 3 grupos simulados já sincronizados.
+
+AVISO: Isto NÃO configura SSO corporativo nem consulta o Microsoft Entra ID.
+Conta/senha locais e chamados declarados permanecem apenas para PoC.
