@@ -3,6 +3,9 @@ import { useState } from "react";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Spaces from "./pages/Spaces";
+import Pages from "./pages/Pages";
+import Search from "./pages/Search";
+import AI from "./pages/AI";
 
 export default function App() {
 
@@ -55,9 +58,7 @@ export default function App() {
             marginBottom: "15px",
             cursor: "pointer"
           }}
-          onClick={() =>
-            setScreen("dashboard")
-          }
+          onClick={() => setScreen("dashboard")}
         >
           📊 Dashboard
         </div>
@@ -67,27 +68,55 @@ export default function App() {
             marginBottom: "15px",
             cursor: "pointer"
           }}
-          onClick={() =>
-            setScreen("spaces")
-          }
+          onClick={() => setScreen("spaces")}
         >
           📁 Spaces
         </div>
 
-        <div style={{ marginBottom: "15px" }}>
+        <div
+          style={{
+            marginBottom: "15px",
+            cursor: "pointer"
+          }}
+          onClick={() => setScreen("pages")}
+        >
           📄 Pages
         </div>
 
-        <div style={{ marginBottom: "15px" }}>
+        <div
+          style={{
+            marginBottom: "15px",
+            cursor: "pointer"
+          }}
+          onClick={() => setScreen("search")}
+        >
           🔍 Busca
         </div>
 
-        <div style={{ marginBottom: "15px" }}>
-          ⭐ Favoritos
+        <div
+          style={{
+            marginBottom: "15px",
+            cursor: "pointer"
+          }}
+          onClick={() => setScreen("ai")}
+        >
+          🤖 AI
         </div>
 
-        <div style={{ marginBottom: "15px" }}>
-          🤖 AI
+        <div
+          style={{
+            marginTop: "30px",
+            paddingTop: "20px",
+            borderTop: "1px solid #374151",
+            color: "#F87171",
+            cursor: "pointer"
+          }}
+          onClick={() => {
+            localStorage.removeItem("token");
+            window.location.reload();
+          }}
+        >
+          🚪 Sair
         </div>
       </aside>
 
@@ -97,11 +126,11 @@ export default function App() {
           padding: "30px"
         }}
       >
-        {screen === "dashboard" &&
-          <Dashboard />}
-
-        {screen === "spaces" &&
-          <Spaces />}
+        {screen === "dashboard" && <Dashboard />}
+        {screen === "spaces" && <Spaces />}
+        {screen === "pages" && <Pages />}
+        {screen === "search" && <Search />}
+        {screen === "ai" && <AI />}
       </main>
     </div>
   );
