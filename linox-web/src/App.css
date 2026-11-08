@@ -722,3 +722,20 @@
 @media(max-width:1100px){.lx-admin-hero{grid-template-columns:1fr}.lx-admin-squad-grid{grid-template-columns:1fr}}
 @media(max-width:950px){.lx-admin-grid{grid-template-columns:minmax(0,1fr)}.lx-admin-wide{grid-column:auto}}
 @media(max-width:600px){.lx-admin-hero{padding:20px;gap:20px}.lx-admin-card{padding:20px;gap:16px}.lx-admin-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.lx-admin-stat{padding:10px}.lx-admin-stat strong{font-size:20px}.lx-admin-form-grid{grid-template-columns:1fr}.lx-admin-form-span{grid-column:auto}.lx-admin-card-head,.lx-admin-squad-head{flex-wrap:wrap}.lx-admin-squad-meta{grid-template-columns:1fr}.lx-admin-table-row{align-items:flex-start}.lx-admin-badge{max-width:125px;text-align:center;white-space:normal}}
+
+
+/* Linox — navegação por abas na Administração (v0.4) */
+.lx-admin-tabs { display:flex; gap:7px; flex-wrap:wrap; align-items:center; padding:7px; border:1px solid var(--lx-border); background:var(--lx-panel); border-radius:13px; margin:18px 0 20px; }
+.lx-admin-tab { appearance:none; border:1px solid transparent; background:transparent; color:var(--lx-muted); min-height:43px; border-radius:9px; display:inline-flex; align-items:center; gap:9px; padding:10px 16px; font-size:13px; font-weight:700; transition:background .15s ease, color .15s ease; }
+.lx-admin-tab:hover { color:var(--lx-text); background:var(--lx-hover); }
+.lx-admin-tab.is-active { background:var(--lx-accent-soft); border-color:rgba(38,203,133,.25); color:var(--lx-primary); }
+.lx-admin-tab-count { display:inline-flex; align-items:center; justify-content:center; min-width:22px; min-height:22px; padding:2px 6px; border-radius:7px; font-size:11px; background:var(--lx-panel-raised); color:var(--lx-muted); }
+.lx-admin-tab.is-active .lx-admin-tab-count { background:var(--lx-panel); color:var(--lx-primary); }
+.lx-admin-tab-panel { width:100%; max-width:1050px; min-width:0; margin:0 auto 18px; padding:28px 32px; }
+.lx-admin-tab-panel .lx-admin-table-card { width:100%; }
+.lx-admin-tab-panel .lx-admin-form-grid label { display:flex; flex-direction:column; gap:8px; color:var(--lx-muted); font-size:12px; font-weight:600; min-width:0; }
+.lx-admin-tab-panel .lx-admin-form-grid input, .lx-admin-tab-panel .lx-admin-form-grid select { min-height:43px; width:100%; min-width:0; background:var(--lx-bg); color:var(--lx-text); border:1px solid var(--lx-border); border-radius:9px; padding:10px 12px; }
+.lx-admin-empty-state { padding:18px; margin:0; color:var(--lx-muted); font-size:13px; }
+.lx-admin-footer { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 20px; color:var(--lx-dim); font-size:11px; border-top:1px solid var(--lx-border); margin-top:20px; padding:14px 2px 24px; }
+.lx-admin-tab-panel .lx-admin-squad-grid { width:100%; }
+@media(max-width:700px) { .lx-admin-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;} .lx-admin-tab{justify-content:center;padding:10px 8px;font-size:12px;} .lx-admin-tab-panel{padding:19px 16px;} .lx-admin-tab-panel .lx-admin-form-grid{grid-template-columns:1fr;} .lx-admin-tab-panel .lx-admin-form-span{grid-column:auto;} }
