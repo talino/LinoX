@@ -4,13 +4,16 @@ import hashlib
 import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
+from zipfile import ZipFile, BadZipFile
+from pathlib import PurePath
 from typing import Literal
 
 import jwt
-from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Response, Request
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
-from sqlalchemy import create_engine, String, Integer, Boolean, ForeignKey, Text, select, UniqueConstraint
+from sqlalchemy import create_engine, String, Integer, Boolean, ForeignKey, Text, LargeBinary, select, UniqueConstraint, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, Session, sessionmaker
 
 DB_URL = os.environ.get('LINOX_DATABASE_URL', 'sqlite:///./linox_poc.db')
@@ -25,12 +28,22 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     admin: Mapped[bool] = mapped_column(Boolean, default=False)
+class BrowserSession(Base):
+    """Opaque browser session; only a SHA-256 digest is stored in SQLite."""
+    __tablename__ = 'browser_sessions'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id'), index=True)
+    token_digest: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[str] = mapped_column(String(40))
+
 class Space(Base):
     __tablename__ = 'spaces'
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
     requester_id: Mapped[int] = mapped_column(ForeignKey('users.id'))
     ticket: Mapped[str] = mapped_column(String(100))
+    deleted_at: Mapped[str | None] = mapped_column(String(40), nullable=True, default=None)
+    deleted_by: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
 class Membership(Base):
     __tablename__ = 'memberships'
     __table_args__ = (UniqueConstraint('user_id', 'space_id'),)
@@ -74,6 +87,8 @@ class Folder(Base):
     space_id: Mapped[int] = mapped_column(ForeignKey('spaces.id'))
     parent_id: Mapped[int | None] = mapped_column(ForeignKey('folders.id'), nullable=True)
     name: Mapped[str] = mapped_column(String(200))
+    deleted_at: Mapped[str | None] = mapped_column(String(40), nullable=True, default=None)
+    deleted_by: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
 class Page(Base):
     __tablename__ = 'pages'
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -82,6 +97,19 @@ class Page(Base):
     title: Mapped[str] = mapped_column(String(200))
     content: Mapped[str] = mapped_column(Text, default='')
     restricted: Mapped[bool] = mapped_column(Boolean, default=False)
+    deleted_at: Mapped[str | None] = mapped_column(String(40), nullable=True, default=None)
+    deleted_by: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+class PageAttachment(Base):
+    __tablename__ = 'page_attachments'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    page_id: Mapped[int] = mapped_column(ForeignKey('pages.id'), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    mime_type: Mapped[str] = mapped_column(String(100))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    size: Mapped[int] = mapped_column(Integer)
+    uploaded_by: Mapped[int] = mapped_column(ForeignKey('users.id'))
+    uploaded_at: Mapped[str] = mapped_column(String(40))
+
 class PageGrant(Base):
     __tablename__ = 'page_grants'
     __table_args__ = (UniqueConstraint('page_id', 'user_id'),)
@@ -125,13 +153,31 @@ def is_member(session, user, space_id, edit=False):
 
 def space_access(session, user, space_id, edit=False):
     space = session.get(Space, space_id)
-    if not space: fail('Espaço inexistente', 404)
+    if not space or space.deleted_at: fail('Espaço inexistente', 404)
     if not is_member(session, user, space_id, edit): fail('Espaço não encontrado', 404)
     return space
 
 def can_manage_restrictions(user, space): return user.admin or user.id == space.requester_id
 
+def folder_available(session: Session, folder: Folder | None) -> bool:
+    """A hidden folder hides its descendants; protects against parent cycles."""
+    visited = set()
+    while folder is not None:
+        if folder.id in visited or folder.deleted_at:
+            return False
+        visited.add(folder.id)
+        folder = session.get(Folder, folder.parent_id) if folder.parent_id is not None else None
+    return True
+
+def active_page(session: Session, page: Page | None) -> bool:
+    return bool(page and not page.deleted_at and folder_available(session, session.get(Folder, page.folder_id)))
+
+def admin_only(user: User):
+    if not user.admin: fail('Somente administradores podem usar a lixeira', 403)
+
+
 def page_access(session, user, page, edit=False):
+    if not active_page(session, page): fail('Página inexistente', 404)
     space = space_access(session, user, page.space_id, edit)
     if page.restricted and not (can_manage_restrictions(user, space) or session.scalar(select(PageGrant).where(PageGrant.page_id == page.id, PageGrant.user_id == user.id))):
         fail('Página não encontrada', 404)
@@ -181,13 +227,106 @@ def first_admin(body: UserIn, session: Session = Depends(db)):
     session.add(u); session.commit(); session.refresh(u)
     return user_out(u)
 
+# PoC local: the browser retains an opaque, HttpOnly session cookie (7 days).
+# Short-lived access JWTs are still held ONLY in React memory.
+SESSION_COOKIE = 'linox_poc_session'
+SESSION_DAYS = 7
+
+def issue_access_token(user: User) -> dict:
+    access = jwt.encode({'sub': str(user.id), 'exp': datetime.now(timezone.utc) + timedelta(hours=2)}, SECRET, algorithm='HS256')
+    return {'access_token': access, 'token_type': 'bearer'}
+
+def issue_browser_cookie(response: Response, request: Request, session: Session, user: User):
+    raw = secrets.token_urlsafe(48)
+    digest = hashlib.sha256(raw.encode()).hexdigest()
+    expires = datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)
+    session.add(BrowserSession(user_id=user.id, token_digest=digest, expires_at=expires.isoformat()))
+    session.commit()
+    # SameSite=Lax works with Vite's same-origin /api proxy. For HTTPS deployment
+    # explicitly set LINOX_COOKIE_SECURE=true behind any TLS reverse proxy.
+    secure = os.environ.get('LINOX_COOKIE_SECURE', '').lower() in ('1', 'true', 'yes') or request.url.scheme == 'https'
+    response.set_cookie(key=SESSION_COOKIE, value=raw, httponly=True, secure=secure,
+                        samesite='lax', max_age=SESSION_DAYS * 86400, path='/api/auth')
+
+def browser_session(request: Request, session: Session) -> BrowserSession:
+    raw = request.cookies.get(SESSION_COOKIE)
+    if not raw:
+        fail('Sem sessão ativa', 401)
+    digest = hashlib.sha256(raw.encode()).hexdigest()
+    entry = session.scalar(select(BrowserSession).where(BrowserSession.token_digest == digest))
+    if not entry or datetime.fromisoformat(entry.expires_at) <= datetime.now(timezone.utc):
+        fail('Sessão expirada', 401)
+    return entry
+
+def verify_same_origin(request: Request):
+    """Limit cookie-backed POST actions to trusted browser origins.
+
+    The Vite development proxy forwards localhost:5173 -> localhost:8000, so
+    comparing Origin to the backend Host incorrectly denies legitimate calls.
+    A fixed allowlist keeps cross-site POST requests blocked. In deployment,
+    set LINOX_ALLOWED_ORIGINS to the approved HTTPS frontend origin(s).
+    """
+    from urllib.parse import urlsplit
+
+    allowed = {
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+    }
+    allowed.update(value.strip().rstrip('/') for value in
+                   os.environ.get('LINOX_ALLOWED_ORIGINS', '').split(',') if value.strip())
+
+    # Direct same-origin requests also remain permitted (e.g. Swagger UI).
+    direct_origin = f'{request.url.scheme}://{request.headers.get("host", "")}'
+    allowed.add(direct_origin.rstrip('/'))
+
+    origin = request.headers.get('origin')
+    if not origin:
+        # Modern browsers send Origin on POST. If absent, require a safe
+        # Fetch Metadata indicator or the API's own origin in Referer.
+        site = request.headers.get('sec-fetch-site', '')
+        referer = request.headers.get('referer', '')
+        if site in ('same-origin', 'none'):
+            return
+        if referer:
+            parsed = urlsplit(referer)
+            if f'{parsed.scheme}://{parsed.netloc}' in allowed:
+                return
+        fail('Origem ausente ou não permitida', 403)
+
+    parsed = urlsplit(origin)
+    normalized = f'{parsed.scheme}://{parsed.netloc}'
+    if origin.rstrip('/') not in allowed or normalized != origin.rstrip('/'):
+        fail('Origem não permitida', 403)
+
+@app.post('/auth/session')
+def restore_browser_session(request: Request, session: Session = Depends(db)):
+    if not SECRET: fail('Configure LINOX_JWT_SECRET no servidor', 503)
+    verify_same_origin(request)
+    entry = browser_session(request, session)
+    user = session.get(User, entry.user_id)
+    if not user: fail('Sessão inválida', 401)
+    return issue_access_token(user)
+
+@app.post('/auth/logout')
+def logout_browser_session(request: Request, response: Response, session: Session = Depends(db)):
+    verify_same_origin(request)
+    raw = request.cookies.get(SESSION_COOKIE)
+    if raw:
+        digest = hashlib.sha256(raw.encode()).hexdigest()
+        entry = session.scalar(select(BrowserSession).where(BrowserSession.token_digest == digest))
+        if entry:
+            session.delete(entry)
+            session.commit()
+    response.delete_cookie(key=SESSION_COOKIE, path='/api/auth', samesite='lax')
+    return {'ok': True}
+
 @app.post('/auth/login')
-def login(form: OAuth2PasswordRequestForm = Depends(), session: Session = Depends(db)):
+def login(request: Request, response: Response, form: OAuth2PasswordRequestForm = Depends(), session: Session = Depends(db)):
     if not SECRET: fail('Configure LINOX_JWT_SECRET no servidor', 503)
     user = session.scalar(select(User).where(User.email == form.username.lower()))
     if not user or not verify_password(form.password, user.password_hash): fail('Credenciais incorretas', 401)
-    token = jwt.encode({'sub': str(user.id), 'exp': datetime.now(timezone.utc) + timedelta(hours=2)}, SECRET, algorithm='HS256')
-    return {'access_token': token, 'token_type': 'bearer'}
+    issue_browser_cookie(response, request, session, user)
+    return issue_access_token(user)
 
 @app.get('/auth/me')
 def me(user: User = Depends(current_user)): return user_out(user)
@@ -208,7 +347,7 @@ def admin_list_users(user: User = Depends(current_user), session: Session = Depe
 @app.get('/admin/spaces/{space_id}/members')
 def admin_list_members(space_id: int, user: User = Depends(current_user), session: Session = Depends(db)):
     if not user.admin: fail()
-    if not session.get(Space, space_id): fail('Espaço inexistente', 404)
+    if not session.get(Space, space_id) or session.get(Space, space_id).deleted_at: fail('Espaço inexistente', 404)
     members = session.scalars(select(Membership).where(Membership.space_id == space_id)).all()
     return [{'user_id': m.user_id, 'email': session.get(User, m.user_id).email, 'level': m.level,
              'ticket': m.ticket, 'manager_approved': m.manager_approved} for m in members]
@@ -216,7 +355,7 @@ def admin_list_members(space_id: int, user: User = Depends(current_user), sessio
 @app.get('/admin/spaces/{space_id}/squads')
 def admin_list_squads(space_id: int, user: User = Depends(current_user), session: Session = Depends(db)):
     if not user.admin: fail()
-    if not session.get(Space, space_id): fail('Espaço inexistente', 404)
+    if not session.get(Space, space_id) or session.get(Space, space_id).deleted_at: fail('Espaço inexistente', 404)
     squads = session.scalars(select(Squad).where(Squad.space_id == space_id)).all()
     return [{'id': sq.id, 'name': sq.name, 'space_id': sq.space_id,
              'members': [{'user_id': sm.user_id, 'email': session.get(User, sm.user_id).email, 'ticket': sm.ticket}
@@ -234,7 +373,7 @@ def new_space(body: SpaceIn, user: User = Depends(current_user), session: Sessio
 
 @app.get('/spaces')
 def list_spaces(user: User = Depends(current_user), session: Session = Depends(db)):
-    stmt = select(Space) if user.admin else select(Space).join(Membership).where(Membership.user_id == user.id, Membership.manager_approved == True)
+    stmt = select(Space).where(Space.deleted_at.is_(None)) if user.admin else select(Space).join(Membership).where(Space.deleted_at.is_(None), Membership.user_id == user.id, Membership.manager_approved == True)
     return [space_out(s) for s in session.scalars(stmt).all()]
 
 @app.get('/spaces/{space_id}/permissions')
@@ -252,7 +391,7 @@ def space_permissions(space_id: int, user: User = Depends(current_user), session
 def add_member(space_id: int, body: MembershipIn, user: User = Depends(current_user), session: Session = Depends(db)):
     if not user.admin: fail()
     space = session.get(Space, space_id)
-    if not space or not session.get(User, body.user_id): fail('Espaço ou usuário inexistente', 404)
+    if not space or space.deleted_at or not session.get(User, body.user_id): fail('Espaço ou usuário inexistente', 404)
     if not body.manager_approved: fail('Aprovação gerencial obrigatória', 400)
     m = session.scalar(select(Membership).where(Membership.user_id == body.user_id, Membership.space_id == space_id))
     if m:
@@ -316,8 +455,8 @@ def sync_directory_demo(user: User = Depends(current_user), session: Session = D
 @app.get('/spaces/{space_id}/tree')
 def tree(space_id: int, user: User = Depends(current_user), session: Session = Depends(db)):
     space_access(session, user, space_id)
-    folders = session.scalars(select(Folder).where(Folder.space_id == space_id)).all()
-    pages = session.scalars(select(Page).where(Page.space_id == space_id)).all()
+    folders = [f for f in session.scalars(select(Folder).where(Folder.space_id == space_id)).all() if folder_available(session, f)]
+    pages = session.scalars(select(Page).where(Page.space_id == space_id, Page.deleted_at.is_(None))).all()
     visible = []
     for p in pages:
         try: page_access(session, user, p)
@@ -330,7 +469,7 @@ def create_folder(space_id: int, body: FolderIn, user: User = Depends(current_us
     space_access(session, user, space_id, edit=True)
     if body.parent_id:
         parent = session.get(Folder, body.parent_id)
-        if not parent or parent.space_id != space_id: fail('Pasta pai inválida', 400)
+        if not parent or parent.space_id != space_id or not folder_available(session, parent): fail('Pasta pai inválida', 400)
     folder = Folder(space_id=space_id, **body.model_dump())
     session.add(folder); session.commit(); session.refresh(folder)
     return folder_out(folder)
@@ -339,7 +478,7 @@ def create_folder(space_id: int, body: FolderIn, user: User = Depends(current_us
 def create_page(space_id: int, body: PageIn, user: User = Depends(current_user), session: Session = Depends(db)):
     space_access(session, user, space_id, edit=True)
     folder = session.get(Folder, body.folder_id)
-    if not folder or folder.space_id != space_id: fail('Pasta inválida', 400)
+    if not folder or folder.space_id != space_id or not folder_available(session, folder): fail('Pasta inválida', 400)
     page = Page(space_id=space_id, **body.model_dump())
     session.add(page); session.commit(); session.refresh(page)
     return page_out(page)
@@ -374,4 +513,258 @@ def restrict_page(page_id: int, body: RestrictionIn, user: User = Depends(curren
         for target in set(body.user_ids): session.add(PageGrant(page_id=page_id, user_id=target))
     session.commit(); return {'ok': True, 'restricted': page.restricted}
 
+
+# Arquivos da PoC: armazenados no SQLite para preservar anexos na recuperação da lixeira.
+# Produção: trocar por armazenamento privado de objetos, verificação de malware e auditoria.
+FILE_LIMIT = 10 * 1024 * 1024
+ALLOWED_ATTACHMENTS = {'.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    '.pdf': 'application/pdf', '.txt': 'text/plain',
+    '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg'}
+
+def normalized_upload(filename: str | None, payload: bytes, for_import=False):
+    name = (filename or 'arquivo').replace('\\', '/').split('/')[-1].strip()
+    if not name or len(name) > 180 or any(ord(ch) < 32 for ch in name):
+        fail('Nome de arquivo inválido', 400)
+    suffix = PurePath(name).suffix.lower()
+    allowed = {'.docx', '.xlsx', '.txt'} if for_import else set(ALLOWED_ATTACHMENTS)
+    if suffix not in allowed: fail('Formato não permitido', 400)
+    if len(payload) == 0 or len(payload) > FILE_LIMIT: fail('Arquivo vazio ou maior que 10 MB', 400)
+    if suffix in ('.docx', '.xlsx'):
+        try:
+            with ZipFile(BytesIO(payload)) as z:
+                entries = z.infolist()
+                # limites extras contra decompression bomb; inclusive para importações de Office.
+                if len(entries) > 2000 or sum(i.file_size for i in entries) > 40 * 1024 * 1024:
+                    fail('Documento Office muito complexo ou grande', 400)
+                names = {i.filename for i in entries}
+                required = 'word/document.xml' if suffix == '.docx' else 'xl/workbook.xml'
+                if required not in names: fail('Arquivo Office inválido', 400)
+        except (BadZipFile, ValueError): fail('Arquivo Office inválido', 400)
+    if suffix == '.pdf' and not payload.startswith(b'%PDF-'): fail('PDF inválido', 400)
+    if suffix == '.png' and not payload.startswith(b'\x89PNG\r\n\x1a\n'): fail('Imagem PNG inválida', 400)
+    if suffix in ('.jpg','.jpeg') and not payload.startswith(b'\xff\xd8\xff'): fail('Imagem JPEG inválida', 400)
+    if suffix == '.txt':
+        try: payload.decode('utf-8-sig')
+        except UnicodeDecodeError: fail('Arquivo TXT deve estar em UTF-8', 400)
+    return name, suffix
+
+async def bounded_file(upload: UploadFile):
+    content = await upload.read(FILE_LIMIT + 1)
+    await upload.close()
+    return content
+
+def attachment_public(item: PageAttachment):
+    return {'id': item.id, 'name': item.name, 'mime_type': item.mime_type,
+            'size': item.size, 'uploaded_at': item.uploaded_at, 'uploaded_by': item.uploaded_by}
+
+@app.get('/pages/{page_id}/attachments')
+def attachments(page_id: int, user: User = Depends(current_user), session: Session = Depends(db)):
+    page = session.get(Page, page_id)
+    page_access(session, user, page)
+    rows = session.scalars(select(PageAttachment).where(PageAttachment.page_id == page_id).order_by(PageAttachment.id.desc())).all()
+    return [attachment_public(row) for row in rows]
+
+@app.post('/pages/{page_id}/attachments')
+async def upload_attachment(page_id: int, file: UploadFile = File(...), user: User = Depends(current_user), session: Session = Depends(db)):
+    page = session.get(Page, page_id)
+    page_access(session, user, page, edit=True)
+    content = await bounded_file(file)
+    name, suffix = normalized_upload(file.filename, content)
+    record = PageAttachment(page_id=page_id, name=name, mime_type=ALLOWED_ATTACHMENTS[suffix],
+                            data=content, size=len(content), uploaded_by=user.id,
+                            uploaded_at=datetime.now(timezone.utc).isoformat(timespec='seconds'))
+    session.add(record); session.commit(); session.refresh(record)
+    return attachment_public(record)
+
+@app.get('/attachments/{attachment_id}/download')
+def download_attachment(attachment_id: int, user: User = Depends(current_user), session: Session = Depends(db)):
+    record = session.get(PageAttachment, attachment_id)
+    if not record: fail('Anexo inexistente', 404)
+    page_access(session, user, session.get(Page, record.page_id))
+    # Não usar URL pública: o arquivo só sai após autorização baseada na página.
+    from urllib.parse import quote
+    headers = {'Content-Disposition': "attachment; filename*=UTF-8''" + quote(record.name),
+               'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store'}
+    return Response(content=record.data, media_type='application/octet-stream', headers=headers)
+
+def markdown_escape(value):
+    return str(value if value is not None else '').replace('\r', ' ').replace('\n', '<br>').replace('|', '\\|').strip()
+
+def table_to_markdown(rows):
+    if not rows: return ''
+    cells = [list(r) for r in rows]
+    cols = max(len(r) for r in cells)
+    cols = min(cols, 30)
+    def line(row): return '| ' + ' | '.join(markdown_escape((row[i] if i < len(row) else '')) for i in range(cols)) + ' |'
+    return '\n'.join([line(cells[0]), '| ' + ' | '.join(['---'] * cols) + ' |'] + [line(r) for r in cells[1:]])
+
+def extract_office_markdown(name, suffix, data):
+    if suffix == '.txt': return data.decode('utf-8-sig')
+    if suffix == '.docx':
+        from docx import Document
+        try: document = Document(BytesIO(data))
+        except Exception: fail('Não foi possível ler o Word', 400)
+        lines = []
+        for child in document.element.body:
+            tag = child.tag.rsplit('}', 1)[-1]
+            if tag == 'p':
+                from docx.text.paragraph import Paragraph
+                p = Paragraph(child, document)
+                value = p.text.strip()
+                if not value: continue
+                style = p.style.name.lower() if p.style else ''
+                if style.startswith('heading') or style.startswith('título'):
+                    digits = ''.join(ch for ch in style if ch.isdigit())
+                    level = max(1, min(int(digits or '2'), 6))
+                    lines.append('#' * level + ' ' + value)
+                else: lines.append(value)
+            elif tag == 'tbl':
+                from docx.table import Table
+                table = Table(child, document)
+                rows = [[cell.text for cell in row.cells] for row in table.rows[:500]]
+                if rows: lines.append(table_to_markdown(rows))
+        return '\n\n'.join(lines).strip()
+    from openpyxl import load_workbook
+    try: workbook = load_workbook(BytesIO(data), read_only=True, data_only=True)
+    except Exception: fail('Não foi possível ler o Excel', 400)
+    chunks = []
+    try:
+        for sheet in workbook.worksheets[:10]:
+            rows = []
+            for idx, row in enumerate(sheet.iter_rows(values_only=True)):
+                if idx >= 500: break
+                cells = list(row[:30]); rows.append(cells)
+            while rows and all(c is None for c in rows[-1]): rows.pop()
+            if rows: chunks.append('## ' + sheet.title + '\n\n' + table_to_markdown(rows))
+    finally: workbook.close()
+    return '\n\n'.join(chunks)
+
+@app.post('/spaces/{space_id}/import-preview')
+async def import_preview(space_id: int, file: UploadFile = File(...), user: User = Depends(current_user), session: Session = Depends(db)):
+    space_access(session, user, space_id, edit=True)
+    content = await bounded_file(file)
+    name, suffix = normalized_upload(file.filename, content, for_import=True)
+    try: markdown = extract_office_markdown(name, suffix, content)
+    except HTTPException: raise
+    except Exception: fail('Não foi possível importar este documento', 400)
+    if len(markdown) > 400_000: fail('Documento excede o limite de texto da PoC', 400)
+    return {'filename': name, 'markdown': markdown, 'characters': len(markdown)}
+
+# Exclusão lógica: preserva os IDs, conteúdo, permissões e hierarquia no banco.
+@app.delete('/admin/pages/{page_id}')
+def trash_page(page_id: int, user: User = Depends(current_user), session: Session = Depends(db)):
+    admin_only(user)
+    page = session.get(Page, page_id)
+    if not page or page.deleted_at or not active_page(session, page): fail('Página não encontrada', 404)
+    space_access(session, user, page.space_id)
+    page.deleted_at = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    page.deleted_by = user.id
+    session.commit()
+    return {'ok': True, 'kind': 'page', 'id': page_id}
+
+@app.delete('/admin/folders/{folder_id}')
+def trash_folder(folder_id: int, user: User = Depends(current_user), session: Session = Depends(db)):
+    admin_only(user)
+    folder = session.get(Folder, folder_id)
+    if not folder or not folder_available(session, folder): fail('Pasta não encontrada', 404)
+    space_access(session, user, folder.space_id)
+    folder.deleted_at = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    folder.deleted_by = user.id
+    session.commit()
+    return {'ok': True, 'kind': 'folder', 'id': folder_id}
+
+@app.delete('/admin/spaces/{space_id}')
+def trash_space(space_id: int, user: User = Depends(current_user), session: Session = Depends(db)):
+    admin_only(user)
+    space = space_access(session, user, space_id)
+    space.deleted_at = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    space.deleted_by = user.id
+    session.commit()
+    return {'ok': True, 'kind': 'space', 'id': space_id}
+
+@app.get('/admin/trash')
+def admin_trash(user: User = Depends(current_user), session: Session = Depends(db)):
+    admin_only(user)
+    items = []
+    for space in session.scalars(select(Space).where(Space.deleted_at.is_not(None))).all():
+        items.append({'kind': 'space', 'id': space.id, 'name': space.name, 'space_id': space.id,
+                      'deleted_at': space.deleted_at, 'deleted_by': space.deleted_by})
+    for folder in session.scalars(select(Folder).where(Folder.deleted_at.is_not(None))).all():
+        items.append({'kind': 'folder', 'id': folder.id, 'name': folder.name, 'space_id': folder.space_id,
+                      'deleted_at': folder.deleted_at, 'deleted_by': folder.deleted_by})
+    for page in session.scalars(select(Page).where(Page.deleted_at.is_not(None))).all():
+        items.append({'kind': 'page', 'id': page.id, 'name': page.title, 'space_id': page.space_id,
+                      'deleted_at': page.deleted_at, 'deleted_by': page.deleted_by})
+    return sorted(items, key=lambda item: item['deleted_at'], reverse=True)
+
+@app.post('/admin/trash/{kind}/{item_id}/restore')
+def restore_from_trash(kind: Literal['space', 'folder', 'page'], item_id: int,
+                       user: User = Depends(current_user), session: Session = Depends(db)):
+    admin_only(user)
+    model = {'space': Space, 'folder': Folder, 'page': Page}[kind]
+    item = session.get(model, item_id)
+    if not item or not item.deleted_at: fail('Item não encontrado na lixeira', 404)
+    if kind == 'folder':
+        parent = session.get(Folder, item.parent_id) if item.parent_id is not None else None
+        if not folder_available(session, parent) or session.get(Space, item.space_id).deleted_at:
+            fail('Restaure antes o espaço ou a pasta pai', 409)
+    if kind == 'page':
+        if session.get(Space, item.space_id).deleted_at or not folder_available(session, session.get(Folder, item.folder_id)):
+            fail('Restaure antes o espaço ou a pasta da página', 409)
+    item.deleted_at = None
+    item.deleted_by = None
+    session.commit()
+    return {'ok': True, 'kind': kind, 'id': item_id}
+
 Base.metadata.create_all(engine)
+
+# Migração de esquema aditiva, sem recriar tabelas ou apagar conteúdo da PoC.
+with engine.begin() as conn:
+    for table_name in ('spaces', 'folders', 'pages'):
+        existing_columns = {col['name'] for col in inspect(conn).get_columns(table_name)}
+        if 'deleted_at' not in existing_columns:
+            conn.execute(text(f'ALTER TABLE {table_name} ADD COLUMN deleted_at VARCHAR(40)'))
+        if 'deleted_by' not in existing_columns:
+            conn.execute(text(f'ALTER TABLE {table_name} ADD COLUMN deleted_by INTEGER'))
+
+
+
+@app.get('/search')
+def search_knowledge(q: str = '', user: User = Depends(current_user), session: Session = Depends(db)):
+    """Busca autorizada em espaços, pastas e páginas visíveis (PoC)."""
+    needle = ' '.join(q.casefold().split())
+    if len(needle) < 2:
+        return []
+    if len(needle) > 120:
+        fail('Pesquisa muito longa', 400)
+    visible_spaces = session.scalars(select(Space).where(Space.deleted_at.is_(None))).all() if user.admin else session.scalars(
+        select(Space).join(Membership).where(Space.deleted_at.is_(None), Membership.user_id == user.id, Membership.manager_approved == True)
+    ).all()
+    results = []
+    for sp in visible_spaces:
+        if needle in sp.name.casefold():
+            results.append({'kind': 'space', 'id': sp.id, 'space_id': sp.id, 'space_name': sp.name, 'title': sp.name, 'folder_id': None, 'excerpt': ''})
+        folders = session.scalars(select(Folder).where(Folder.space_id == sp.id)).all()
+        for folder in folders:
+            if folder_available(session, folder) and needle in folder.name.casefold():
+                results.append({'kind': 'folder', 'id': folder.id, 'space_id': sp.id, 'space_name': sp.name, 'title': folder.name, 'folder_id': folder.id, 'excerpt': ''})
+        pages = session.scalars(select(Page).where(Page.space_id == sp.id, Page.deleted_at.is_(None))).all()
+        for page in pages:
+            if not active_page(session, page):
+                continue
+            try:
+                page_access(session, user, page)
+            except HTTPException:
+                continue
+            # O conteúdo pode conter HTML; o termo ainda corresponde ao texto simples.
+            from html import unescape
+            import re
+            readable = unescape(re.sub(r'<[^>]+>', ' ', page.content or ''))
+            text_match = needle in readable.casefold()
+            if needle in page.title.casefold() or text_match:
+                clean = ' '.join(readable.split())
+                results.append({'kind': 'page', 'id': page.id, 'space_id': sp.id, 'space_name': sp.name, 'title': page.title, 'folder_id': page.folder_id, 'excerpt': clean[:130] if text_match else ''})
+        if len(results) >= 50:
+            break
+    return results[:50]

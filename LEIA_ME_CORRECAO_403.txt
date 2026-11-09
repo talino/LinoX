@@ -1,0 +1,25 @@
+LinoX - Correcao HTTP 403 na recuperacao de sessao (F5)
+
+Causa: o navegador envia Origin http://localhost:5173, mas o proxy
+Vite encaminha a API ao FastAPI localhost:8000. A verificacao antiga
+comparava as portas e recusava a chamada com 403.
+
+Este pacote atualiza SOMENTE o arquivo:
+Linox_Backend_Permissoes/app/main.py
+Nao substitui frontend, banco, uploads ou conteudos.
+
+1. Pare o backend (Ctrl+C) e FACA BACKUP do projeto e linox_poc.db.
+2. Extraia o ZIP na pasta C:\Projetos\Linox com -Force.
+3. Inicie o backend na pasta Linox_Backend_Permissoes:
+   $env:LINOX_JWT_SECRET = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
+   C:\Projetos\Linox\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+4. Mantenha o frontend aberto com npm run dev.
+5. Acesse SEMPRE http://localhost:5173 (nao alterne para 127.0.0.1).
+6. Faca login uma vez; depois pressione F5 e confirme que continua logado.
+7. Clique Sair; depois F5 deve permanecer na tela de login.
+
+Nota: Somente origens localhost:5173, 127.0.0.1:5173 e a origem
+real do backend sao aceitas por padrao. Para outra porta Vite,
+defina LINOX_ALLOWED_ORIGINS=http://localhost:5174 no ambiente do backend.
+Nao abra esta PoC publicamente. Implantacao corporativa requer Entra ID,
+HTTPS e revisao de CSRF/headers pelo time de seguranca.

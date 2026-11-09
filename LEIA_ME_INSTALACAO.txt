@@ -1,24 +1,36 @@
-LINOX — ATUALIZAÇÃO DO PAINEL ADMINISTRATIVO POR ABAS
+LINOX - MIGRACAO GRADUAL PARA TIPTAP v1 (PoC)
+==============================================
 
-Novidade: 4 abas (Usuários, Permissões, Espaços e Squads).
-Os demais arquivos do frontend e do backend NÃO são alterados. O banco de dados é preservado.
+ATENCAO: nao use dados internos da companhia neste ambiente pessoal.
+Este pacote substitui APENAS o editor VisualEditor.tsx e adiciona TiptapEditor.css.
+Nao toca App.tsx, App.css, banco de dados, backend, painel, anexos ou lixeira.
 
-PASSOS
-1. Faça uma cópia de C:\Projetos\Linox.
-2. Feche o terminal npm run dev (Ctrl+C).
-3. Extraia este ZIP na pasta C:\Projetos\Linox com substituição:
-   Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\Linox_Administracao_4_Abas.zip" -DestinationPath "C:\Projetos\Linox" -Force
-4. Terminal:
+1. Pare o frontend (Ctrl+C). Faca backup de C:\Projetos\Linox, especialmente do arquivo linox_poc.db.
+2. Descompacte o ZIP para C:\Projetos\Linox, substituindo VisualEditor.tsx.
+3. No terminal:
    cd C:\Projetos\Linox\linox-web
+   npm install @tiptap/react@^3 @tiptap/pm@^3 @tiptap/starter-kit@^3 @tiptap/extension-table@^3
    npm run build
    npm run dev
-5. Atualize o navegador (Ctrl+F5), entre como admin e abra Administração.
+4. Com o backend na porta 8000, abra http://localhost:5173 e entre como admin.
+5. CRIE UMA PAGINA NOVA DE TESTE. Teste negrito, italic, underline, titulo, listas,
+   emoji em linhas diferentes, tabela, inserir/remover linhas e colunas.
+6. Salve e reabra a pagina. Nao use paginas importantes para os testes iniciais.
 
-TESTE
-- Usuários: conferir usuários / criar apenas um teste fictício.
-- Permissões: selecionar espaço, conferir autorizações; só registrar chamados fictícios.
-- Espaços: conferir os 2 espaços existentes e o formulário de criação.
-- Squads: conferir os 3 grupos simulados já sincronizados.
+COMPATIBILIDADE:
+- O editor Tiptap usa HTML estruturado internamente e salva texto com prefixo
+  <!--linox-rich-v1--> no mesmo campo atual da API (compatibilidade temporaria).
+- Documentos antigos Markdown e HTML podem abrir no editor; a conversao pode ser
+  imperfeita, sobretudo formatos complexos. Somente ao SALVAR sao convertidos.
+- A migracao futura para JSON nativo do Tiptap requer alteracao planejada do backend,
+  versionamento de schema, conversao de paginas e testes de regressao.
+- A primeira etapa ainda nao oferece historico de versoes nem edicao colaborativa.
+- Limpeza de HTML acontece no frontend para a PoC. Para producao sera necessario
+  tratamento robusto tambem no backend (e auditoria).
 
-AVISO: Isto NÃO configura SSO corporativo nem consulta o Microsoft Entra ID.
-Conta/senha locais e chamados declarados permanecem apenas para PoC.
+Depois de testar, atualize o GitHub:
+  git add linox-web/src/components/VisualEditor.tsx linox-web/src/components/TiptapEditor.css linox-web/package.json linox-web/package-lock.json
+  git commit -m "feat: substitui editor do Linox por Tiptap"
+  git push origin master
+
+Se npm run build falhar: copie o erro do terminal antes de modificar outros arquivos.

@@ -1,0 +1,17 @@
+LINOX - CORRECAO DE TIPAGEM E INSTALACAO TIPTAP
+
+1. Faca backup dos dois arquivos abaixo e confirme que o frontend nao esta executando.
+2. Descompacte este ZIP em C:\Projetos\Linox.
+3. No PowerShell:
+   cd C:\Projetos\Linox\linox-web
+   npm install @tiptap/react@^3 @tiptap/pm@^3 @tiptap/starter-kit@^3 @tiptap/extension-table@^3
+   npm run build
+4. Se o build concluir, execute npm run dev.
+
+Arquivos alterados:
+ - linox-web/src/components/EmojiPicker.tsx (corrige inferencia das tuplas)
+ - linox-web/src/api/linox.ts (corrige construtor com property parameter)
+
+A instalacao npm deve completar SEM ERRO; se falhar, nao tente rodar o build antes de nos mostrar a mensagem.
+Se surgirem erros restantes apos a instalacao, envie a saida completa de npm run build.
+Nao altera backend, banco, App.tsx, CSS ou documentos salvos.

@@ -1,0 +1,15 @@
+LinoX — Manter página após F5
+
+Atualiza somente linox-web/src/App.tsx. NÃO altera backend nem banco.
+
+1. Faça backup de C:\Projetos\Linox\linox-web\src\App.tsx
+2. Extraia o ZIP em C:\Projetos\Linox (substituindo o App.tsx).
+3. cd C:\Projetos\Linox\linox-web
+4. npm run build
+5. npm run dev
+
+Teste: entre no LinoX, abra uma página, F5. Esperado: mesma página, autenticado.
+As alterações NÃO salvas do editor não são preservadas; clique em Salvar antes.
+A navegação é guardada no sessionStorage (somente IDs, sem token/senha).
+A restauração confere as permissões da página no backend.
+Ao sair, o estado de navegação é apagado.

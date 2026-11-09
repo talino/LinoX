@@ -1,0 +1,6 @@
+Linox - Restauração do CSS das quatro abas
+
+Faça backup de C:\Projetos\Linox\linox-web\src\App.css
+Extraia este ZIP na pasta C:\Projetos\Linox com substituição.
+Não altera AdminPanel.tsx, backend, dados ou configurações Git.
+Depois atualize o navegador com Ctrl+F5.

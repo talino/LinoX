@@ -1,0 +1,15 @@
+LINOX — BUSCA GLOBAL POR ESPAÇOS, PASTAS E PÁGINAS (PoC)
+
+Esta atualização adiciona busca no backend autenticado e resultados clicáveis no topo.
+A busca respeita associação a espaços e restrição de páginas. Itens na lixeira não aparecem.
+Pesquise por "Projeto Restrito" logado como administrador para testar.
+
+PASSOS
+1. Faça backup completo da pasta C:\Projetos\Linox, inclusive banco linox_poc.db.
+2. Pare backend e frontend.
+3. Extraia este ZIP para C:\Projetos\Linox com Expand-Archive -Force.
+4. Inicie backend e frontend como usual.
+5. cd C:\Projetos\Linox\linox-web ; npm run build ; npm run dev
+
+TESTE DE PERMISSÕES: logado como visualizador, a busca NÃO deve revelar Projeto Restrito.
+IMPORTANTE: Pesquisa simples de PoC; não usa indexação full-text nem ranking de relevância.

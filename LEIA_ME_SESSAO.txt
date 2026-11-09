@@ -1,0 +1,31 @@
+LINOX - SESSAO PERSISTENTE AO ATUALIZAR O CHROME (PoC local)
+=================================================================
+O que muda:
+- Login cria cookie de sessao opaco HttpOnly SameSite=Lax de 7 dias.
+- Ao pressionar F5, o React pede um NOVO token de acesso usando o cookie.
+- JWT de acesso permanece somente em memoria; nao se grava JWT em localStorage.
+- Botao Sair revoga a sessao no banco e remove o cookie.
+- Usa a mesma base SQLite; tabela browser_sessions e criada automaticamente.
+- Nao altera o editor Tiptap, arvore, anexos, lixeira ou painel administrativo.
+
+1) PARE backend e frontend; FACA BACKUP COMPLETO, incluindo
+   Linox_Backend_Permissoes\linox_poc.db.
+2) Extraia este ZIP em C:\Projetos\Linox com -Force.
+3) Inicie o backend na pasta Linox_Backend_Permissoes como sempre:
+   $env:LINOX_JWT_SECRET = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
+   C:\Projetos\Linox\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+4) Frontend: cd C:\Projetos\Linox\linox-web; npm run build; npm run dev
+5) Faça login com CONTA FICTICIA, pressione F5, verifique se continua logado.
+6) Clique Sair, pressione F5 e confira que volta a solicitar login.
+
+AVISOS:
+- Primeiro login apos atualizar os arquivos eh necessario para criar cookie.
+- Use sempre o MESMO endereco de navegador (localhost:5173, nao alternar 127.0.0.1).
+- Nao apague cookies do localhost; janela anonima nao compartilha cookies.
+- Em desenvolvimento, o segredo JWT aleatorio a cada reinicio nao prejudica
+  a restauracao porque um novo JWT eh emitido a partir do cookie persistente.
+- Este mecanismo eh SOMENTE PARA PoC LOCAL. Antes de uma implantacao corporativa,
+  usar Entra ID / OIDC, cookies Secure por HTTPS, CSRF e controle centralizado de sessoes.
+  Para uma eventual publicacao HTTPS: configurar LINOX_COOKIE_SECURE=true e
+  revisar autenticacao, origem de chamadas e politicas de seguranca corporativa.
+- O pacote NAO inclui credenciais, banco de dados ou .env.
