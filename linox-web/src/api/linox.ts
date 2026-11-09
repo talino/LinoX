@@ -1,3 +1,6 @@
+export type LinoxRecentPage = {page_id:number; title:string; space_id:number; space_name:string; folder_id:number; viewed_at:string};
+export type LinoxAuditEvent = {id: number;created_at: string; actor_email: string; action: string; resource: string; result: string};
+export type LinoxAuditResponse = {items: LinoxAuditEvent[];total: number;limit: number;offset: number;retention_days: number;cleanup_every_days: number};
 export type LinoxAttachment = { id: number; name: string; mime_type: string; size: number; uploaded_at: string; uploaded_by: number };
 export type LinoxImportPreview = {filename: string; markdown: string; characters: number};
 export type LinoxSearchItem = { kind: 'space' | 'folder' | 'page'; id: number; space_id: number; space_name: string; title: string; folder_id: number | null; excerpt: string };
@@ -37,6 +40,15 @@ async function request<T>(path: string, token?: string, init: RequestInit = {}):
   return data as T;
 }
 export const linoxApi = {
+  recentPages: (token: string) => request<LinoxRecentPage[]>('/me/recent-pages', token),
+  auditEvents: (token:string, params: URLSearchParams) => request<LinoxAuditResponse>(`/admin/audit/events?${params.toString()}`, token),
+  async exportAudit(token:string, params:URLSearchParams) {
+    const response=await fetch(`/api/admin/audit/export?${params.toString()}`, {headers:{Authorization:`Bearer ${token}`},cache:'no-store'});
+    if(!response.ok) throw new ApiError(response.status, `Falha na exportação (HTTP ${response.status})`);
+    const blob=await response.blob();const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');a.href=url;a.download='linox_auditoria.xlsx';document.body.appendChild(a);a.click();a.remove();
+    window.setTimeout(()=>URL.revokeObjectURL(url),30000);
+  },
   login: async (username: string, password: string) => {
     const params = new URLSearchParams({ username, password, grant_type: 'password' });
     return request<{ access_token: string; token_type: string }>('/auth/login', undefined, { method: 'POST', body: params });

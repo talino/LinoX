@@ -2,16 +2,17 @@ import { useCallback, useEffect, useState, useRef, type FormEvent, type ReactNod
 import './App.css';
 import AdminPanel from './components/AdminPanel';
 import TrashPanel from './components/TrashPanel';
+import AuditPanel from './components/AuditPanel';
 import MarkdownContent from './components/MarkdownContent';
 import VisualEditor from './components/VisualEditor';
 import { initialEditorHtml } from './components/LinoxRichContent';
 import { RICH_PREFIX } from './components/RichHtml';
 import AttachmentsPanel from './components/AttachmentsPanel';
-import { linoxApi, type LinoxUser, type LinoxSpace, type LinoxTree, type LinoxPage, type LinoxPermission, type LinoxSearchItem, ApiError } from './api/linox';
+import { linoxApi, type LinoxUser, type LinoxSpace, type LinoxTree, type LinoxPage, type LinoxPermission, type LinoxSearchItem, type LinoxRecentPage, ApiError } from './api/linox';
 
 type Language = 'pt-BR' | 'en-US';
 type Theme = 'dark' | 'light';
-type Screen = 'home' | 'document' | 'settings' | 'ai' | 'admin' | 'trash';
+type Screen = 'home' | 'document' | 'settings' | 'ai' | 'admin' | 'trash' | 'audit' | 'recent';
 const THEME_KEY = 'linox-preference-theme-v1';
 const LANGUAGE_KEY = 'linox-preference-language-v1';
 // Guarda apenas identificadores da navegação (nunca tokens ou credenciais).
@@ -20,7 +21,7 @@ type SavedNavigation = { userId: number; screen: Screen; spaceId: number | null;
 function readSavedNavigation(): SavedNavigation | null {
   try {
     const data = JSON.parse(sessionStorage.getItem(NAV_KEY) ?? 'null') as SavedNavigation | null;
-    const screens: Screen[] = ['home','document','settings','ai','admin','trash'];
+    const screens: Screen[] = ['home','document','settings','ai','admin','trash','audit','recent'];
     if (!data || !Number.isInteger(data.userId) || !screens.includes(data.screen)) return null;
     if (data.spaceId !== null && !Number.isInteger(data.spaceId)) return null;
     if (data.pageId !== null && !Number.isInteger(data.pageId)) return null;
@@ -48,12 +49,12 @@ const dictionary: Record<string, string> = {
   'Falha na operação':'Operation failed', 'Linox AI estará disponível em uma próxima etapa.':'Linox AI will be available in a future release.',
 };
 
-function mark(name: 'folder'|'file'|'layers'|'shield'|'settings'|'moon'|'sun'|'plus'|'logout'|'search'|'sparkles') {
+function mark(name: 'folder'|'file'|'layers'|'shield'|'settings'|'moon'|'sun'|'plus'|'logout'|'search'|'sparkles'|'calendar'|'clock'|'apps'|'template'|'audit'|'trash') {
   const d: Record<typeof name, string> = {
     folder:'M3 7V5h7l2 3h9v12H3z', file:'M5 2h9l5 5v15H5z M14 2v5h5', layers:'M12 2 22 8 12 14 2 8z M2 13l10 6 10-6',
     shield:'M12 2 20 6v6c0 5-3 8-8 10-5-2-8-5-8-10V6z', settings:'M12 3v3m0 12v3M3 12h3m12 0h3 M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1 M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1 M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
     moon:'M20 15A8 8 0 0 1 9 4a8 8 0 1 0 11 11z', sun:'M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
-    plus:'M12 4v16M4 12h16',logout:'M10 3H4v18h6M14 7l5 5-5 5m-9-5h14', search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm6-2 5 5',sparkles:'M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z' };
+    calendar:'M7 2v4M17 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', clock:'M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v5h5', apps:'M3 3h8v8H3z M13 3h8v8h-8z M3 13h8v8H3z M13 13h8v8h-8z', template:'M5 3h14v18H5z M9 7h6M9 11h6M9 15h3', audit:'M12 2l9 4v6c0 5-3.5 8-9 10-5.5-2-9-5-9-10V6z M9 12l2 2 4-4', trash:'M4 7h16M10 11v7M14 11v7M6 7l1 14h10l1-14M9 7V4h6v3', plus:'M12 4v16M4 12h16',logout:'M10 3H4v18h6M14 7l5 5-5 5m-9-5h14', search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm6-2 5 5',sparkles:'M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z' };
   return <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d[name]}/></svg>;
 }
 
@@ -70,6 +71,8 @@ export default function App() {
   const [permission, setPermission] = useState<LinoxPermission | null>(null);
   const [page, setPage] = useState<LinoxPage | null>(null);
   const [screen, setScreen] = useState<Screen>('home');
+  const [recentPages, setRecentPages] = useState<LinoxRecentPage[]>([]);
+  const [recentBusy, setRecentBusy] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -199,7 +202,7 @@ export default function App() {
             const allowed = saved.spaceId === spaceId;
             if (saved.screen === 'admin' || saved.screen === 'trash') {
               if (rights.admin) setScreen(saved.screen);
-            } else if (saved.screen === 'settings' || saved.screen === 'ai') {
+            } else if (saved.screen === 'settings' || saved.screen === 'ai' || saved.screen === 'recent') {
               setScreen(saved.screen);
             } else if (allowed && saved.screen === 'document' && saved.pageId !== null &&
                        data.pages.some(p => p.id === saved.pageId)) {
@@ -215,6 +218,29 @@ export default function App() {
     }).catch(err => { if (active) handleError(err); });
     return () => { active = false; };
   }, [token, spaceId, handleError]);
+
+  useEffect(() => {
+    if (!token || screen !== 'recent') return;
+    let active = true;
+    setRecentBusy(true);
+    linoxApi.recentPages(token).then(items => {if (active) setRecentPages(items);})
+      .catch(err => {if (active) handleError(err);})
+      .finally(() => {if (active) setRecentBusy(false);});
+    return () => {active = false;};
+  }, [token, screen, handleError]);
+
+  function openRecentPage(item: LinoxRecentPage) {
+    setSelectedFolderId(item.folder_id);
+    setExpandedFolderIds(previous => [...new Set([...previous, item.folder_id])]);
+    if (spaceId === item.space_id) {
+      void openPage(item.page_id);
+    } else {
+      // Reutiliza navegação segura da busca: aguarda carregar permissões do destino.
+      pendingSearch.current = {kind:'page', id:item.page_id, space_id:item.space_id,
+        space_name:item.space_name, title:item.title, folder_id:item.folder_id, excerpt:''};
+      setSpaceId(item.space_id);
+    }
+  }
 
   async function openPage(id: number) {
     if (!token) return;
@@ -392,15 +418,33 @@ export default function App() {
         <aside className={`lx-sidebar ${menuOpen ? 'is-open' : ''}`}><div className="lx-sidebar-inner">
           <div className="lx-sidebar-caption">WORKSPACE</div><div className="lx-workspace-label"><span className="lx-workspace-mark">{mark('layers')}</span><div><strong>Linox Workspace</strong></div></div>
           <div className="lx-sidebar-group"><button className={`lx-nav-item ${screen === 'home' ? 'is-active' : ''}`} onClick={() => {setScreen('home');setMenuOpen(false);}}>{mark('layers')}<span>{t('Visão geral')}</span></button><button className={`lx-nav-item ${screen === 'ai' ? 'is-active' : ''}`} onClick={() => {setScreen('ai');setMenuOpen(false);}}>{mark('sparkles')}<span>Linox AI</span><span className="lx-mini-tag">SOON</span></button><button className={`lx-nav-item ${screen === 'settings' ? 'is-active' : ''}`} onClick={() => {setScreen('settings');setMenuOpen(false);}}>{mark('settings')}<span>{t('Configurações')}</span></button></div>
-          {user.admin && <div className="lx-sidebar-group"><button className={`lx-nav-item ${screen === 'admin' ? 'is-active' : ''}`} onClick={() => {setScreen('admin');setMenuOpen(false);}}>{mark('shield')}<span>{t('Administração')}</span></button><button className={`lx-nav-item ${screen === 'trash' ? 'is-active' : ''}`} onClick={() => {setScreen('trash');setMenuOpen(false);}}><span className="lx-trash-nav-icon">▤</span><span>{lang === 'pt-BR' ? 'Lixeira' : 'Trash'}</span></button></div>}
+          <div className="lx-sidebar-group">
+            <button type="button" className={`lx-nav-item ${screen === 'recent' ? 'is-active' : ''}`} onClick={() => {setScreen('recent');setMenuOpen(false);}}>{mark('clock')}<span>{lang === 'pt-BR' ? 'Páginas Recentes' : 'Recent Pages'}</span></button>
+            <button type="button" className="lx-nav-item lx-nav-coming" disabled title={lang === 'pt-BR' ? 'Calendário em desenvolvimento' : 'Calendar coming soon'}>{mark('calendar')}<span>{lang === 'pt-BR' ? 'Calendário' : 'Calendar'}</span><span className="lx-mini-tag">SOON</span></button>
+            <button type="button" className="lx-nav-item lx-nav-coming" disabled title={lang === 'pt-BR' ? 'Apps em desenvolvimento' : 'Apps coming soon'}>{mark('apps')}<span>Apps</span><span className="lx-mini-tag">SOON</span></button>
+            <button type="button" className="lx-nav-item lx-nav-coming" disabled title={lang === 'pt-BR' ? 'Templates em desenvolvimento' : 'Templates coming soon'}>{mark('template')}<span>Templates</span><span className="lx-mini-tag">SOON</span></button>
+          </div>
           <div className="lx-section-title"><span>{t('ESPAÇOS')}</span>{user.admin && <button onClick={() => {setRequesterId(String(user.id));setNewSpace(true);}} title={t('Criar espaço')}>{mark('plus')}</button>}</div>
           <div className="lx-spaces-list">{spaces.map(sp => <div className="lx-space-block" key={sp.id}><button className={`lx-space-row ${spaceId === sp.id ? 'selected':''}`} onClick={() => {setSpaceId(sp.id);setSelectedFolderId(null);setScreen('home');setMenuOpen(false);}}><span className="lx-space-monogram">{sp.name.slice(0,2).toUpperCase()}</span><span className="lx-space-name">{sp.name}</span>›</button>{spaceId === sp.id && <div className="lx-space-pages">{pageRows(null)}{visibleFolders.length === 0 && <p className="lx-tree-helper">{lang === 'pt-BR' ? 'Crie a primeira pasta deste espaço.' : 'Create the first folder in this space.'}</p>}</div>}</div>)}</div>
+          {user.admin && <div className="lx-sidebar-group lx-admin-nav-group">
+            <button type="button" className={`lx-nav-item ${screen === 'admin' ? 'is-active' : ''}`} onClick={() => {setScreen('admin');setMenuOpen(false);}}>{mark('settings')}<span>{t('Administração')}</span></button>
+            <button type="button" className={`lx-nav-item ${screen === 'audit' ? 'is-active' : ''}`} onClick={() => {setScreen('audit');setMenuOpen(false);}}>{mark('audit')}<span>{lang === 'pt-BR' ? 'Auditoria' : 'Audit'}</span></button>
+            <button type="button" className={`lx-nav-item ${screen === 'trash' ? 'is-active' : ''}`} onClick={() => {setScreen('trash');setMenuOpen(false);}}>{mark('trash')}<span>{lang === 'pt-BR' ? 'Lixeira' : 'Trash'}</span></button>
+          </div>}
           <div className="lx-sidebar-bottom"><div className="lx-help-card"><span className="lx-help-icon">{mark('shield')}</span><strong>{user.admin ? 'Administrador' : t('Somente leitura') === 'Read only' ? 'Authorized access' : 'Acesso autorizado'}</strong><p>{t('As páginas são carregadas do servidor conforme suas permissões.')}</p></div></div>
         </div></aside>
         <main className="lx-main"><div className="lx-main-inner">
           {error && <p className="lx-form-error" role="alert">{error}<button onClick={() => setError('')} aria-label="Fechar">×</button></p>}
           {saveNotice && <p role="status" className="lx-admin-success">{saveNotice}<button type="button" onClick={() => setSaveNotice('')} style={{float:'right',border:0,background:'transparent',color:'inherit',cursor:'pointer'}} aria-label="Fechar aviso">×</button></p>}
-          {screen === 'trash' && user.admin && token ? <TrashPanel token={token} lang={lang} onError={handleError} onRestored={async () => {await refreshSpaces(token); await refreshTree();}} />
+          {screen === 'recent' ? <section className="lx-recent-view">
+            <div className="lx-breadcrumb">LinoX › {lang === 'pt-BR' ? 'Páginas Recentes' : 'Recent Pages'}</div>
+            <div className="lx-recent-header"><div><h1>{lang === 'pt-BR' ? 'Páginas Recentes' : 'Recent Pages'}</h1><p className="lx-muted">{lang === 'pt-BR' ? 'As últimas 20 páginas que você abriu, respeitando suas permissões atuais.' : 'Your last 20 visited pages, filtered by your current permissions.'}</p></div><button type="button" className="lx-secondary-button" onClick={() => {if (!token) return;setRecentBusy(true);linoxApi.recentPages(token).then(setRecentPages).catch(handleError).finally(()=>setRecentBusy(false));}}>{lang === 'pt-BR' ? 'Atualizar' : 'Refresh'}</button></div>
+            {recentBusy ? <div className="lx-empty-state">{lang === 'pt-BR' ? 'Carregando...' : 'Loading...'}</div>
+            : recentPages.length === 0 ? <div className="lx-empty-state">{lang === 'pt-BR' ? 'Nenhuma página recente. Abra uma página para começar seu histórico.' : 'No recently visited pages. Open a page to start your history.'}</div>
+            : <div className="lx-recent-list">{recentPages.map(item => <button type="button" className="lx-recent-entry" key={item.page_id} onClick={() => openRecentPage(item)}><span className="lx-recent-icon">{mark('file')}</span><span className="lx-recent-info"><strong>{item.title}</strong><small>{item.space_name}</small></span><time dateTime={item.viewed_at} title={item.viewed_at}>{new Intl.DateTimeFormat(lang,{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}).format(new Date(/[zZ]$|[+-]\d\d:\d\d$/.test(item.viewed_at)?item.viewed_at:item.viewed_at+'Z'))}</time><span aria-hidden="true">›</span></button>)}</div>}
+          </section>
+          : screen === 'audit' && user.admin && token ? <AuditPanel token={token} lang={lang} onError={handleError}/>
+          : screen === 'trash' && user.admin && token ? <TrashPanel token={token} lang={lang} onError={handleError} onRestored={async () => {await refreshSpaces(token); await refreshTree();}} />
           : screen === 'admin' && user.admin && token ? <AdminPanel token={token} spaces={spaces} user={user} lang={lang} onError={handleError} onSpacesChanged={() => refreshSpaces(token)} />
           : screen === 'settings' ? <><div className="lx-breadcrumb">Linox › {t('Configurações')}</div><div className="lx-list-title"><h1>{t('Configurações')}</h1></div><div className="lx-settings-card"><h2>{t('Aparência')}</h2><div className="lx-choice-row"><button className={theme === 'dark'?'selected':''} onClick={() => setTheme('dark')}>{mark('moon')} {t('Tema escuro')}</button><button className={theme === 'light'?'selected':''} onClick={() => setTheme('light')}>{mark('sun')} {t('Tema claro')}</button></div></div><div className="lx-settings-card"><h2>{t('Idioma')}</h2><div className="lx-choice-row"><button className={lang === 'pt-BR'?'selected':''} onClick={() => setLang('pt-BR')}>BR Português</button><button className={lang === 'en-US'?'selected':''} onClick={() => setLang('en-US')}>US English</button></div></div></>
           : screen === 'ai' ? <div className="lx-ai-page"><div className="lx-ai-orb">{mark('sparkles')}</div><h1>Linox <span>AI</span></h1><p>{t('Linox AI estará disponível em uma próxima etapa.')}</p></div>

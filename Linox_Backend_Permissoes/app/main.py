@@ -3,6 +3,10 @@ import os
 import hashlib
 import hmac
 import secrets
+import asyncio
+from urllib.parse import quote
+from fastapi.responses import StreamingResponse
+from sqlalchemy import delete
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from zipfile import ZipFile, BadZipFile
@@ -13,7 +17,7 @@ import jwt
 from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Response, Request
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
-from sqlalchemy import create_engine, String, Integer, Boolean, ForeignKey, Text, LargeBinary, select, UniqueConstraint, inspect, text
+from sqlalchemy import create_engine, String, Integer, Boolean, ForeignKey, Text, LargeBinary, select, func, UniqueConstraint, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, Session, sessionmaker
 
 DB_URL = os.environ.get('LINOX_DATABASE_URL', 'sqlite:///./linox_poc.db')
@@ -99,6 +103,15 @@ class Page(Base):
     restricted: Mapped[bool] = mapped_column(Boolean, default=False)
     deleted_at: Mapped[str | None] = mapped_column(String(40), nullable=True, default=None)
     deleted_by: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+class RecentPage(Base):
+    """Histórico individual de acessos; não armazena conteúdo das páginas."""
+    __tablename__ = 'recent_pages'
+    __table_args__ = (UniqueConstraint('user_id', 'page_id'),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id'), index=True)
+    page_id: Mapped[int] = mapped_column(ForeignKey('pages.id'), index=True)
+    viewed_at: Mapped[str] = mapped_column(String(40), index=True)
+
 class PageAttachment(Base):
     __tablename__ = 'page_attachments'
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -110,6 +123,21 @@ class PageAttachment(Base):
     uploaded_by: Mapped[int] = mapped_column(ForeignKey('users.id'))
     uploaded_at: Mapped[str] = mapped_column(String(40))
 
+class AuditEvent(Base):
+    __tablename__ = 'audit_events'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[str] = mapped_column(String(40), index=True)
+    actor_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    actor_email: Mapped[str] = mapped_column(String(255), default='sistema')
+    action: Mapped[str] = mapped_column(String(80), index=True)
+    resource: Mapped[str] = mapped_column(String(200))
+    result: Mapped[str] = mapped_column(String(20))
+
+class AuditSchedule(Base):
+    __tablename__ = 'audit_schedule'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    last_run_at: Mapped[str] = mapped_column(String(40))
+
 class PageGrant(Base):
     __tablename__ = 'page_grants'
     __table_args__ = (UniqueConstraint('page_id', 'user_id'),)
@@ -119,6 +147,101 @@ class PageGrant(Base):
 
 app = FastAPI(title='Linox - Backend de permissões (PoC)')
 oauth = OAuth2PasswordBearer(tokenUrl='/auth/login')
+
+# Política de retenção PoC: guarda por 90 dias e verifica vencimentos a cada 7 dias.
+AUDIT_RETENTION_DAYS = 90
+AUDIT_PURGE_EVERY_DAYS = 7
+
+def audit_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec='seconds')
+
+def audit_write(session: Session, actor_id: int | None, actor_email: str, action: str,
+                resource: str, result: str = 'SUCESSO') -> None:
+    session.add(AuditEvent(created_at=audit_now(), actor_id=actor_id, actor_email=actor_email[:255],
+                           action=action[:80], resource=resource[:200], result=result[:20]))
+    session.commit()
+
+def purge_expired_events_if_due() -> None:
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as session:
+        schedule = session.get(AuditSchedule, 1)
+        if schedule:
+            previous = datetime.fromisoformat(schedule.last_run_at)
+            if now - previous < timedelta(days=AUDIT_PURGE_EVERY_DAYS):
+                return
+        cutoff = (now - timedelta(days=AUDIT_RETENTION_DAYS)).isoformat(timespec='seconds')
+        count = session.execute(delete(AuditEvent).where(AuditEvent.created_at < cutoff)).rowcount or 0
+        if schedule:
+            schedule.last_run_at = now.isoformat(timespec='seconds')
+        else:
+            session.add(AuditSchedule(id=1, last_run_at=now.isoformat(timespec='seconds')))
+        session.commit()
+        audit_write(session, None, 'sistema', 'RETENCAO_AUTOMATICA', f'eventos_expirados={count}')
+
+async def audit_retention_loop() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(purge_expired_events_if_due)
+        except Exception:
+            import logging
+            logging.exception('Erro na limpeza periódica da auditoria do LinoX')
+        await asyncio.sleep(3600)  # verifica periodicamente, elimina apenas quando completar 7 dias
+
+@app.on_event('startup')
+async def start_audit_retention() -> None:
+    # Em produção: migrar agendamento para worker único / scheduler corporativo.
+    app.state.audit_task = asyncio.create_task(audit_retention_loop())
+
+@app.on_event('shutdown')
+async def stop_audit_retention() -> None:
+    task = getattr(app.state, 'audit_task', None)
+    if task:
+        task.cancel()
+        try: await task
+        except asyncio.CancelledError: pass
+
+@app.middleware('http')
+async def audit_mutations(request: Request, call_next):
+    """Audita ações de mudança sem armazenar payload, senha, token ou conteúdo."""
+    path = request.url.path
+    method = request.method.upper()
+    eligible = ((method in ('POST', 'PUT', 'PATCH', 'DELETE') and
+                 path not in ('/auth/session', '/setup/first-admin') and
+                 not path.endswith('/import-preview')) or
+                (method == 'GET' and ((path.startswith('/pages/') and path.count('/') == 2) or
+                                      (path.startswith('/attachments/') and path.endswith('/download')))))
+    eligible = eligible and not path.startswith('/admin/audit')
+    response = await call_next(request)
+    if not eligible: return response
+    actor_id = None; actor_email = 'desconhecido'
+    auth = request.headers.get('authorization', '')
+    if SECRET and auth.lower().startswith('bearer '):
+        try:
+            decoded = jwt.decode(auth.split(' ', 1)[1], SECRET, algorithms=['HS256'])
+            actor_id = int(decoded['sub'])
+        except (jwt.PyJWTError, KeyError, ValueError): pass
+    if path == '/auth/login' and response.status_code < 400:
+        actor_id = getattr(request.state, 'audit_user_id', None)
+    if path == '/auth/logout' and actor_id is None:
+        raw = request.cookies.get(SESSION_COOKIE)
+        if raw:
+            digest = hashlib.sha256(raw.encode()).hexdigest()
+            with SessionLocal() as session:
+                entry = session.scalar(select(BrowserSession).where(BrowserSession.token_digest == digest))
+                if entry: actor_id = entry.user_id
+    try:
+        with SessionLocal() as session:
+            if actor_id is not None:
+                user_obj = session.get(User, actor_id)
+                actor_email = user_obj.email if user_obj else 'usuario_inexistente'
+            action = ('LOGIN' if path == '/auth/login' else 'LOGOUT' if path == '/auth/logout'
+                      else f'{method} {request.scope.get("route").path if request.scope.get("route") else path}')
+            result = 'SUCESSO' if response.status_code < 400 else 'NEGADO' if response.status_code in (401,403,404) else 'ERRO'
+            audit_write(session, actor_id, actor_email, action, path, result)
+    except Exception:
+        import logging
+        logging.exception('Falha ao registrar evento de auditoria')
+    return response
 
 def db():
     with SessionLocal() as session: yield session
@@ -326,6 +449,7 @@ def login(request: Request, response: Response, form: OAuth2PasswordRequestForm 
     user = session.scalar(select(User).where(User.email == form.username.lower()))
     if not user or not verify_password(form.password, user.password_hash): fail('Credenciais incorretas', 401)
     issue_browser_cookie(response, request, session, user)
+    request.state.audit_user_id = user.id
     return issue_access_token(user)
 
 @app.get('/auth/me')
@@ -483,11 +607,44 @@ def create_page(space_id: int, body: PageIn, user: User = Depends(current_user),
     session.add(page); session.commit(); session.refresh(page)
     return page_out(page)
 
+@app.get('/me/recent-pages')
+def recent_pages(user: User = Depends(current_user), session: Session = Depends(db)):
+    """Últimas 20 páginas acessíveis a este usuário. Sem vazamento entre espaços."""
+    items = []
+    records = session.scalars(
+        select(RecentPage).where(RecentPage.user_id == user.id)
+        .order_by(RecentPage.viewed_at.desc(), RecentPage.id.desc())
+    ).all()
+    for record in records:
+        page = session.get(Page, record.page_id)
+        if not page or not active_page(session, page):
+            continue
+        try:
+            page_access(session, user, page)
+        except HTTPException:
+            continue
+        space = session.get(Space, page.space_id)
+        if not space or space.deleted_at:
+            continue
+        items.append({'page_id': page.id, 'title': page.title,
+                      'space_id': space.id, 'space_name': space.name,
+                      'folder_id': page.folder_id, 'viewed_at': record.viewed_at})
+        if len(items) == 20:
+            break
+    return items
+
 @app.get('/pages/{page_id}')
 def get_page(page_id: int, user: User = Depends(current_user), session: Session = Depends(db)):
     page = session.get(Page, page_id)
     if not page: fail('Página inexistente', 404)
     page_access(session, user, page)
+    recent = session.scalar(select(RecentPage).where(RecentPage.user_id == user.id, RecentPage.page_id == page.id))
+    if recent is None:
+        recent = RecentPage(user_id=user.id, page_id=page.id, viewed_at=audit_now())
+        session.add(recent)
+    else:
+        recent.viewed_at = audit_now()
+    session.commit()
     return page_out(page)
 
 @app.put('/pages/{page_id}')
@@ -716,6 +873,69 @@ def restore_from_trash(kind: Literal['space', 'folder', 'page'], item_id: int,
     item.deleted_by = None
     session.commit()
     return {'ok': True, 'kind': kind, 'id': item_id}
+
+# Auditoria: administradores apenas; listagem paginada, filtro e exportação xlsx.
+def audit_filters(stmt, after: str | None, before: str | None, action: str | None,
+                  actor: str | None, result: str | None):
+    if after:
+        try: datetime.fromisoformat(after)
+        except ValueError: fail('Data inicial inválida', 422)
+        stmt = stmt.where(AuditEvent.created_at >= after)
+    if before:
+        try: datetime.fromisoformat(before)
+        except ValueError: fail('Data final inválida', 422)
+        stmt = stmt.where(AuditEvent.created_at <= before + 'T23:59:59' if len(before)==10 else AuditEvent.created_at <= before)
+    if action: stmt = stmt.where(AuditEvent.action.contains(action[:80]))
+    if actor: stmt = stmt.where(AuditEvent.actor_email.contains(actor[:120]))
+    if result: stmt = stmt.where(AuditEvent.result == result)
+    return stmt
+
+@app.get('/admin/audit/events')
+def admin_audit_events(after: str | None = None, before: str | None = None,
+                       action: str | None = None, actor: str | None = None,
+                       result: str | None = None, limit: int = 100, offset: int = 0,
+                       user: User = Depends(current_user), session: Session = Depends(db)):
+    admin_only(user)
+    if not 1 <= limit <= 200 or offset < 0: fail('Paginação inválida', 422)
+    stmt = audit_filters(select(AuditEvent), after, before, action, actor, result)
+    rows = session.scalars(stmt.order_by(AuditEvent.id.desc()).offset(offset).limit(limit)).all()
+    total = session.scalar(audit_filters(select(func.count()).select_from(AuditEvent), after, before, action, actor, result)) or 0
+    return {'total': total, 'items': [{'id':r.id, 'created_at':r.created_at, 'actor_email':r.actor_email,
+                       'action':r.action, 'resource':r.resource, 'result':r.result} for r in rows],
+            'limit': limit, 'offset': offset, 'retention_days': AUDIT_RETENTION_DAYS,
+            'cleanup_every_days': AUDIT_PURGE_EVERY_DAYS}
+
+def spreadsheet_safe(value):
+    v = str(value if value is not None else '')
+    return "'" + v if v.lstrip().startswith(('=', '+', '-', '@')) else v
+
+@app.get('/admin/audit/export')
+def admin_audit_export(after: str | None = None, before: str | None = None,
+                       action: str | None = None, actor: str | None = None,
+                       result: str | None = None,
+                       user: User = Depends(current_user), session: Session = Depends(db)):
+    admin_only(user)
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    stmt = audit_filters(select(AuditEvent), after, before, action, actor, result)
+    rows = session.scalars(stmt.order_by(AuditEvent.id.desc()).limit(10001)).all()
+    if len(rows) > 10000: fail('Limite de exportação: 10 mil eventos. Refine os filtros.', 422)
+    wb = Workbook(); sheet = wb.active; sheet.title = 'Auditoria LinoX'
+    sheet.append(['ID', 'Data UTC', 'Usuário', 'Ação', 'Recurso', 'Resultado'])
+    for cell in sheet[1]:
+        cell.font = Font(bold=True, color='FFFFFF')
+        cell.fill = PatternFill('solid', fgColor='123447')
+    for event in rows:
+        sheet.append([event.id, event.created_at, spreadsheet_safe(event.actor_email),
+                      spreadsheet_safe(event.action), spreadsheet_safe(event.resource), event.result])
+    sheet.freeze_panes = 'A2'; sheet.auto_filter.ref = sheet.dimensions
+    for col,width in {'A':9,'B':27,'C':40,'D':43,'E':60,'F':16}.items(): sheet.column_dimensions[col].width = width
+    buffer=BytesIO(); wb.save(buffer); buffer.seek(0)
+    # Exporta apenas depois da consulta autorizada, sem anexar conteúdo secreto à planilha.
+    audit_write(session, user.id, user.email, 'EXPORTACAO_EXCEL', 'auditoria', 'SUCESSO')
+    return StreamingResponse(buffer, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+       headers={'Content-Disposition': "attachment; filename*=UTF-8''linox_auditoria.xlsx",
+                'Cache-Control':'no-store'})
 
 Base.metadata.create_all(engine)
 
