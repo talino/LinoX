@@ -1,0 +1,13 @@
+LinoX - Apps: somente GitHub, Microsoft Teams, OneDrive e Power BI
+
+Compatibilidade: baseado no Apps e Integrações v1 instalado anteriormente.
+Este pacote substitui APENAS Linox_Backend_Permissoes/app/main.py.
+Nao inclui banco de dados, .venv, arquivos de frontend ou segredos.
+As configuracoes antigas de Jira/Confluence no banco nao sao apagadas, mas seus registros nao sao exibidos pela API e nao podem ser alterados pelo endpoint de catalogo.
+
+INSTALACAO: pare o backend (Ctrl+C) e, em C:\Projetos\Linox, execute:
+
+Copy-Item .\Linox_Backend_Permissoes\app\main.py .\Linox_Backend_Permissoes\app\main.py.backup-apps -Force
+Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\LinoX_Apps_Sem_Jira_Confluence_v1_1.zip" -DestinationPath "C:\Projetos\Linox" -Force
+
+Reinicie backend .venv313 e atualize a pagina Apps com Ctrl+F5.

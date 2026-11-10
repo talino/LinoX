@@ -1,0 +1,34 @@
+LinoX — Aprovação de Templates v3
+
+O QUE MUDA
+- Administrador cria/edita templates como rascunho, sem publicação direta.
+- Administrador envia template à revisão (aguardando aprovação).
+- Outro administrador, diferente de quem criou e de quem enviou, aprova e publica ou devolve com justificativa.
+- Administradores veem rascunhos/pendências; colaboradores veem apenas templates publicados.
+- Edição de conteúdo já publicado retira o template do catálogo e exige nova aprovação.
+- Templates previamente publicados continuam publicados após a migração aditiva do banco.
+- Ações ficam registradas na auditoria operacional existente.
+
+ARQUIVOS MODIFICADOS (4)
+Linox_Backend_Permissoes/app/main.py
+linox-web/src/api/linox.ts
+linox-web/src/components/TemplatesPanel.tsx
+linox-web/src/components/TemplatesPanel.css
+
+INSTALAÇÃO
+1. Pare backend e frontend com Ctrl+C.
+2. Faça backup do projeto, principalmente Linox_Backend_Permissoes/linox_poc.db.
+3. Extraia o ZIP na pasta C:\Projetos\Linox com Expand-Archive -Force.
+4. Inicie backend Python .venv313 e depois frontend npm run build, npm run dev.
+
+IMPORTANTE
+É necessário ter DOIS administradores distintos para testar aprovação. Não compartilhe senhas.
+Templates anteriores de terceiros já publicados continuarão visíveis.
+Ainda não há trilha imutável nem workflow multinível; PoC, não política final de governança.
+Exclusão continua definitiva nesta PoC; backup recomendado.
+Nenhum banco SQLite, arquivo .env ou pasta de dependências foi incluído no ZIP.
+
+VALIDAÇÃO
+Testes via FastAPI TestClient para rascunho, envio, segregação de funções, rejeição,
+aprovação, reedição e migração aditiva de templates antigos.
+Checagem global TypeScript (tsc) passou. Vite final deve ser compilado no Windows.

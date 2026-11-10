@@ -1,0 +1,18 @@
+LinoX — Comparação Visual de Versões (v2)
+
+REQUISITO: instalar antes LinoX_Historico_Versoes_Paginas_v1.zip.
+
+O pacote altera SOMENTE:
+linox-web/src/components/PageHistoryPanel.tsx
+linox-web/src/components/PageHistoryPanel.css
+
+PASSOS
+1. Feche o frontend (Ctrl+C) e faça backup dos dois arquivos acima.
+2. Extraia este ZIP para C:\Projetos\Linox, com substituição.
+3. Na pasta linox-web rode npm run build e depois npm run dev.
+4. Inicie o backend Python 3.13 como de costume, se ainda estiver desligado.
+5. Abra uma página e clique em Histórico > Comparar versões.
+
+A comparação é textual (linhas adicionadas/removidas); estilos, tabelas e anexos não são comparados.
+Para páginas com mais de 350 linhas por versão, utilize as prévias individuais.
+O backend, os documentos, os templates e o banco de dados não são alterados.

@@ -1,0 +1,269 @@
+.lx-calendar{width:100%;min-width:0}.lx-calendar-head{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:20px 0}.lx-calendar-head h1{font-size:30px;margin:0 0 8px}.lx-calendar-toolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:15px;padding:20px 0}.lx-calendar-arrows,.lx-calendar-filters{display:flex;gap:8px}.lx-calendar-filters select,.lx-calendar-modal input,.lx-calendar-modal select,.lx-calendar-modal textarea{background:var(--lx-surface,#17253a);border:1px solid var(--lx-border,#334259);padding:10px;border-radius:8px;color:inherit;min-width:0}.lx-calendar-weekdays,.lx-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}.lx-calendar-weekdays{border:1px solid var(--lx-border,#334259);border-bottom:0;border-radius:10px 10px 0 0}.lx-calendar-weekdays span{text-align:center;padding:10px 0;font-size:12px;opacity:.7}.lx-calendar-grid{border-top:1px solid var(--lx-border,#334259);border-left:1px solid var(--lx-border,#334259)}.lx-calendar-day{min-width:0;min-height:110px;padding:6px;border-right:1px solid var(--lx-border,#334259);border-bottom:1px solid var(--lx-border,#334259)}.lx-calendar-grid.week .lx-calendar-day{min-height:220px}.lx-calendar-day.outside{opacity:.4}.lx-calendar-dayhead{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:6px}.lx-calendar-dayhead button{background:transparent;border:0;color:inherit;font-size:16px}.lx-calendar-day.today .lx-calendar-dayhead span{background:#13c58b;color:#06231b;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;font-weight:700}.lx-calendar-event{display:block;width:100%;text-align:left;padding:5px;background:rgba(18,193,140,.14);border:1px solid rgba(18,193,140,.35);border-radius:6px;margin:3px 0;min-width:0;color:inherit}.lx-calendar-event strong,.lx-calendar-event small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}.lx-calendar-event small{font-size:10px;opacity:.75}.lx-calendar-foot{margin-top:12px;font-size:12px;opacity:.75}.lx-calendar-modal{display:flex;flex-direction:column;gap:12px;max-width:520px;width:min(95vw,520px);max-height:90vh;overflow:auto}.lx-calendar-modal label{display:flex;flex-direction:column;gap:5px}.lx-calendar-times{display:grid;grid-template-columns:1fr 1fr;gap:10px}.lx-calendar-actions{display:flex;gap:10px;justify-content:flex-end}.lx-calendar-actions .lx-danger-button{margin-right:auto}.lx-calendar-error{color:#ff7777}@media(max-width:750px){.lx-calendar-day{min-height:82px;padding:3px}.lx-calendar-event strong{font-size:9px}.lx-calendar-event small{display:none}.lx-calendar-times{grid-template-columns:1fr}.lx-calendar-head h1{font-size:24px}}
+/* LinoX Calendário v2 — leitura de detalhes e eventos de dia inteiro */
+.lx-calendar-check{display:flex!important;flex-direction:row!important;align-items:center;gap:10px!important;padding:9px 0;font-size:13px}
+.lx-calendar-check input[type="checkbox"]{width:17px;height:17px;accent-color:#17c995;min-width:17px;padding:0}
+.lx-calendar-detail{gap:15px}
+.lx-calendar-detail-top{display:flex;justify-content:space-between;align-items:center}
+.lx-calendar-detail h2{margin:0;font-size:24px;overflow-wrap:anywhere}
+.lx-calendar-pill{padding:5px 10px;border-radius:999px;background:rgba(20,200,148,.12);color:#1bcf9a;font-size:12px;font-weight:600}
+.lx-calendar-close{background:transparent;border:0;color:inherit;font-size:25px;cursor:pointer;line-height:1}
+.lx-calendar-detail-row{display:flex;gap:12px;align-items:flex-start;padding:7px 0}
+.lx-calendar-detail-row>span{color:#1bcf9a;font-size:22px;line-height:1.1}
+.lx-calendar-detail-row div{min-width:0;display:grid;gap:4px}
+.lx-calendar-detail-row small,.lx-calendar-description small{font-size:11px;opacity:.65}
+.lx-calendar-detail-row strong{font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.lx-calendar-description{border-top:1px solid var(--lx-border,#334259);padding-top:14px}
+.lx-calendar-description p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;line-height:1.5;font-size:13px}
+
+/* v3: identificação acessível dos espaços e indicação de recorrência */
+.lx-calendar-legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin-bottom:12px}
+.lx-calendar-legend-item{display:inline-flex;align-items:center;gap:6px;font-size:12px;opacity:.88}
+.lx-calendar-legend-item i{width:9px;height:9px;border-radius:3px;flex:none}
+.lx-calendar-hint{font-size:12px;line-height:1.5;opacity:.72;margin:0}
+
+
+/* ================================================================
+   LinoX — Calendário v3.1 | Modal sólido e cores nos dois temas
+   Compatível com .lx-shell[data-theme="light"] e tema escuro padrão.
+   Não altera os demais formulários do LinoX.
+   ================================================================ */
+
+/* Herda as cores reais definidas pelo App.css, sem --lx-surface inexistente. */
+.lx-shell .lx-calendar {
+  --calendar-input-bg: var(--lx-panel-raised, #17243a);
+  --calendar-input-text: var(--lx-text, #eff4fc);
+  --calendar-input-border: var(--lx-border, #27364d);
+  --calendar-dialog-bg: var(--lx-panel, #111b2d);
+  --calendar-overlay: rgba(3, 10, 24, .72);
+}
+
+.lx-shell[data-theme="light"] .lx-calendar {
+  --calendar-input-bg: #ffffff;
+  --calendar-input-text: #182741;
+  --calendar-input-border: #cbd5e1;
+  --calendar-dialog-bg: #ffffff;
+  --calendar-overlay: rgba(15, 23, 42, .48);
+}
+
+/* A janela é sólida e permanece acima do restante da aplicação. */
+.lx-shell .lx-calendar .lx-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: var(--calendar-overlay);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.lx-shell .lx-calendar .lx-modal.lx-calendar-modal {
+  box-sizing: border-box;
+  position: relative;
+  width: min(100%, 560px);
+  max-width: 560px;
+  max-height: min(90dvh, 850px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 26px;
+  background: var(--calendar-dialog-bg);
+  background-image: none;
+  opacity: 1;
+  color: var(--calendar-input-text);
+  border: 1px solid var(--calendar-input-border);
+  border-radius: 16px;
+  box-shadow: 0 25px 75px rgba(0, 0, 0, .35);
+  isolation: isolate;
+}
+
+.lx-shell .lx-calendar .lx-calendar-modal h2 {
+  margin: 0 0 8px;
+  color: var(--calendar-input-text);
+  font-size: 23px;
+  line-height: 1.25;
+}
+
+.lx-shell .lx-calendar .lx-calendar-modal label {
+  color: var(--lx-muted, #a0b0c7);
+}
+
+/* Campos e filtros: cores consistentes em ambos os temas. */
+.lx-shell .lx-calendar .lx-calendar-modal input:not([type="checkbox"]),
+.lx-shell .lx-calendar .lx-calendar-modal select,
+.lx-shell .lx-calendar .lx-calendar-modal textarea,
+.lx-shell .lx-calendar .lx-calendar-filters select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 11px 13px;
+  background: var(--calendar-input-bg);
+  background-image: none;
+  color: var(--calendar-input-text);
+  border: 1px solid var(--calendar-input-border);
+  border-radius: 9px;
+  color-scheme: dark;
+}
+
+.lx-shell[data-theme="light"] .lx-calendar .lx-calendar-modal input:not([type="checkbox"]),
+.lx-shell[data-theme="light"] .lx-calendar .lx-calendar-modal select,
+.lx-shell[data-theme="light"] .lx-calendar .lx-calendar-modal textarea,
+.lx-shell[data-theme="light"] .lx-calendar .lx-calendar-filters select {
+  color-scheme: light;
+}
+
+.lx-shell .lx-calendar .lx-calendar-modal input::placeholder,
+.lx-shell .lx-calendar .lx-calendar-modal textarea::placeholder {
+  color: var(--lx-dim, #7286a3);
+  opacity: 1;
+}
+
+.lx-shell .lx-calendar .lx-calendar-modal select option,
+.lx-shell .lx-calendar .lx-calendar-filters select option {
+  background: var(--calendar-input-bg);
+  color: var(--calendar-input-text);
+}
+
+.lx-shell .lx-calendar .lx-calendar-modal input:focus,
+.lx-shell .lx-calendar .lx-calendar-modal select:focus,
+.lx-shell .lx-calendar .lx-calendar-modal textarea:focus,
+.lx-shell .lx-calendar .lx-calendar-filters select:focus {
+  border-color: var(--lx-primary, #26cb85);
+  outline: 2px solid rgba(38, 203, 133, .24);
+  outline-offset: 1px;
+}
+
+.lx-shell .lx-calendar .lx-calendar-modal textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.lx-shell .lx-calendar .lx-calendar-modal .lx-calendar-check input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  min-width: 17px;
+  padding: 0;
+  accent-color: var(--lx-primary, #26cb85);
+}
+
+.lx-shell .lx-calendar .lx-calendar-modal .lx-calendar-actions {
+  padding-top: 12px;
+  border-top: 1px solid var(--calendar-input-border);
+  flex-wrap: wrap;
+}
+
+.lx-shell[data-theme="light"] .lx-calendar .lx-calendar-pill {
+  color: #087d56;
+  background: rgba(21, 153, 104, .12);
+}
+
+@media (max-width: 600px) {
+  .lx-shell .lx-calendar .lx-modal-backdrop { padding: 12px; }
+  .lx-shell .lx-calendar .lx-modal.lx-calendar-modal {
+    width: 100%;
+    padding: 18px;
+    max-height: 94dvh;
+    border-radius: 12px;
+  }
+  .lx-shell .lx-calendar .lx-calendar-times { grid-template-columns: 1fr; }
+  .lx-shell .lx-calendar .lx-calendar-filters { flex-wrap: wrap; }
+}
+
+
+/* LinoX Calendario v3.2: seletor de espacos e cabecalho do mes. */
+.lx-shell .lx-calendar .lx-calendar-toolbar > strong {
+  font-size: 20px;
+  font-weight: 750;
+  line-height: 1.35;
+  letter-spacing: -.02em;
+  text-align: center;
+  white-space: nowrap;
+}
+.lx-shell .lx-calendar .lx-calendar-toolbar .lx-calendar-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+.lx-shell .lx-calendar .lx-calendar-toolbar .lx-calendar-filters select:first-child {
+  width: 220px;
+  min-width: 220px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 10px 32px 10px 12px;
+  font-size: 14px;
+  text-overflow: ellipsis;
+}
+.lx-shell .lx-calendar .lx-calendar-toolbar .lx-calendar-filters select:last-child {
+  width: 112px;
+  min-width: 112px;
+  min-height: 44px;
+  padding: 10px 28px 10px 12px;
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  .lx-shell .lx-calendar .lx-calendar-toolbar > strong {
+    font-size: 19px;
+    order: -1;
+    flex-basis: 100%;
+    text-align: left;
+  }
+  .lx-shell .lx-calendar .lx-calendar-toolbar .lx-calendar-filters select:first-child {
+    min-width: 0;
+    width: min(220px, 100%);
+  }
+}
+@media (max-width: 420px) {
+  .lx-shell .lx-calendar .lx-calendar-toolbar .lx-calendar-filters {
+    width: 100%;
+  }
+  .lx-shell .lx-calendar .lx-calendar-toolbar .lx-calendar-filters select:first-child {
+    width: 100%;
+  }
+}
+
+
+/* LinoX Calendário v3.4 — eventos legíveis nos temas claro e escuro.
+   Cada evento recebe sua cor pelo --lx-event-accent definido no componente. */
+.lx-shell .lx-calendar .lx-calendar-event {
+  border: 1px solid var(--lx-event-accent, #13c994);
+  border-left: 4px solid var(--lx-event-accent, #13c994);
+  background: color-mix(in srgb, var(--lx-event-accent, #13c994) 24%, var(--lx-panel, #111b2d));
+  color: var(--lx-text, #eff4fc);
+  padding: 7px 8px;
+  transition: background-color .15s ease, box-shadow .15s ease;
+}
+.lx-shell .lx-calendar .lx-calendar-event strong {
+  color: var(--lx-text, #eff4fc);
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.45;
+}
+.lx-shell .lx-calendar .lx-calendar-event small {
+  color: var(--lx-text, #eff4fc);
+  opacity: .85;
+  font-size: 11px;
+}
+.lx-shell .lx-calendar .lx-calendar-event:hover,
+.lx-shell .lx-calendar .lx-calendar-event:focus-visible {
+  background: color-mix(in srgb, var(--lx-event-accent, #13c994) 36%, var(--lx-panel, #111b2d));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lx-event-accent, #13c994) 36%, transparent);
+}
+.lx-shell[data-theme="light"] .lx-calendar .lx-calendar-event {
+  background: color-mix(in srgb, var(--lx-event-accent, #13c994) 31%, white);
+  border-color: var(--lx-event-accent, #13c994);
+  color: #132338;
+}
+.lx-shell[data-theme="light"] .lx-calendar .lx-calendar-event strong {
+  color: #132338;
+}
+.lx-shell[data-theme="light"] .lx-calendar .lx-calendar-event small {
+  color: #293f55;
+  opacity: 1;
+}
+.lx-shell[data-theme="light"] .lx-calendar .lx-calendar-event:hover,
+.lx-shell[data-theme="light"] .lx-calendar .lx-calendar-event:focus-visible {
+  background: color-mix(in srgb, var(--lx-event-accent, #13c994) 43%, white);
+}

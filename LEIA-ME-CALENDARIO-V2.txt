@@ -1,0 +1,41 @@
+LinoX — Calendário v2: dia inteiro e detalhes dos eventos
+===========================================================
+
+NOVIDADES
+- Checkbox "Dia inteiro" ao criar ou editar eventos.
+- Eventos de dia inteiro permitem selecionar o primeiro e o último dia (inclusive).
+- Clique em qualquer evento para abrir os detalhes, mesmo com permissão de leitura.
+- Ações Editar e Excluir continuam restritas a usuários com permissão de edição.
+- Eventos já cadastrados permanecem com horário (all_day = false).
+
+ANTES DE INSTALAR
+1. Pare frontend e backend com Ctrl+C.
+2. Faça uma cópia de segurança de C:\Projetos\Linox, principalmente do arquivo linox_poc.db.
+3. NÃO copie bancos, .env, node_modules nem venv do ZIP: ele contém apenas os quatro arquivos abaixo.
+
+INSTALAÇÃO (PowerShell)
+Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\LinoX_Calendario_Dia_Inteiro_Detalhes_v2.zip" -DestinationPath "C:\Projetos\Linox" -Force
+
+BACKEND (PowerShell 1)
+cd C:\Projetos\Linox\Linox_Backend_Permissoes
+$env:LINOX_JWT_SECRET = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
+C:\Projetos\Linox\.venv313\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+
+FRONTEND (PowerShell 2)
+cd C:\Projetos\Linox\linox-web
+npm run build
+npm run dev
+
+TESTES
+1. Entre como administrador, acesse Calendário e crie um evento "Férias" com Dia inteiro marcado.
+2. Escolha início e fim no mesmo dia, salve e confirme que aparece apenas nesse dia.
+3. Clique no evento e confira descrição, espaço e datas. Edite e salve.
+4. Faça o mesmo em vários dias; confirme que aparece apenas nos dias selecionados.
+5. Entre com um usuário visualizador que tenha acesso ao espaço; abra os detalhes e confira que Editar não aparece.
+6. Confira também o evento "Festa" já cadastrado, que deverá continuar com horário.
+
+OBSERVAÇÕES
+- O backend aplica migração ADITIVA: cria a coluna all_day na tabela calendar_events se não existir.
+- As datas são armazenadas em UTC; os dias inteiros são calculados no fuso local do navegador.
+- Este módulo não implementa recorrência nem férias como categoria separada; isso pode vir nas próximas versões.
+- Nenhum banco de dados é incluído ou sobrescrito.

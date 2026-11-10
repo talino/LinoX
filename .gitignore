@@ -37,3 +37,33 @@ coverage/
 *.zip
 .DS_Store
 Thumbs.db
+
+# Python
+.venv/
+.venv313/
+__pycache__/
+*.pyc
+
+# Frontend
+node_modules/
+dist/
+
+# Segredos e configurações locais
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Bancos locais da PoC
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Backups e arquivos temporários
+*.backup
+*.backup-*
+*.bak
+*.zip

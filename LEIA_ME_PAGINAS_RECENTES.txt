@@ -1,0 +1,28 @@
+LinoX · Módulo Páginas Recentes (PoC)
+=====================================
+IMPORTANTE: Pacote feito sobre Auditoria v2, incluindo Tiptap e persistência de sessão.
+FAÇA UM BACKUP da pasta C:\Projetos\Linox antes da instalação.
+
+Arquivos substituídos:
+- Linox_Backend_Permissoes/app/main.py
+- linox-web/src/App.tsx
+- linox-web/src/api/linox.ts
+- linox-web/src/App.css
+
+O pacote NÃO contém nem altera diretamente seu banco linox_poc.db.
+Ao iniciar, o backend cria a tabela recent_pages no SQLite existente.
+Histórico individual por usuário, últimas 20 páginas, verificação de acesso a cada consulta.
+Páginas excluídas ou sem permissão não aparecem. Os registros são atualizados na leitura GET /pages/{id}.
+
+Instalar: pare frontend e backend; faça backup; extraia este ZIP na raiz C:\Projetos\Linox, substituindo os arquivos indicados.
+Inicie backend Python 3.13: 
+cd C:\Projetos\Linox\Linox_Backend_Permissoes
+$env:LINOX_JWT_SECRET = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
+C:\Projetos\Linox\.venv313\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+Inicie frontend em outro terminal:
+cd C:\Projetos\Linox\linox-web
+npm run build
+npm run dev
+
+Valide: abra 2 páginas, clique Páginas Recentes no menu lateral, abra uma, retorne e confirme ordem. Teste com usuário visualizador.
+Nota: Para voltar ao estado anterior, restaure os arquivos do seu backup, mantendo o banco.

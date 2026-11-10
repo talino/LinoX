@@ -1,0 +1,42 @@
+LINOX - AUDITORIA (PoC local)
+
+ATENCAO: antes de instalar, feche o frontend e o backend; crie backup integral de C:\Projetos\Linox, especialmente Linox_Backend_Permissoes\linox_poc.db. Arquivos do ZIP sobrescrevem os arquivos correspondentes.
+
+Este pacote atualiza SOMENTE:
+  Linox_Backend_Permissoes/app/main.py
+  linox-web/src/App.tsx
+  linox-web/src/App.css
+  linox-web/src/api/linox.ts
+  linox-web/src/components/AuditPanel.tsx
+
+NAO inclui banco de dados nem alteracoes em login, editor Tiptap, pastas, anexos, lixeira ou componentes preexistentes.
+
+1. Descompacte o ZIP na raiz C:\Projetos\Linox, mantendo a estrutura de pastas.
+2. Instale a dependencia Excel, no PowerShell:
+   C:\Projetos\Linox\.venv\Scripts\python.exe -m pip install "openpyxl>=3.1,<4"
+3. Inicie backend no diretorio Linox_Backend_Permissoes com a mesma configuracao que voce ja usa. Exemplo:
+   cd C:\Projetos\Linox\Linox_Backend_Permissoes
+   $env:LINOX_JWT_SECRET = ([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))
+   C:\Projetos\Linox\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+4. Terminal separado:
+   cd C:\Projetos\Linox\linox-web
+   npm run build
+   npm run dev
+5. Faça login como administrador. A opcao "Auditoria" deve aparecer apos os espacos no menu lateral.
+6. Crie ou edite uma pagina de TESTE; consulte o registro de auditoria; exporte o Excel.
+7. Com usuario comum, o menu Auditoria deve desaparecer. A API deve retornar 403 mesmo se chamada diretamente.
+
+RETENCAO:
+- 90 dias; a cada 7 dias remove eventos anteriores ao limite.
+- Verificacao automatica na inicializacao do backend e enquanto ele estiver ligado, em intervalos de 1 hora (executa limpeza apenas se 7 dias transcorreram).
+- Como a limpeza e semanal, alguns eventos podem permanecer ate aproximadamente 97 dias. Essa PoC nao configura uma politica corporativa de retencao.
+- Nao existe botao de apagar eventos arbitrariamente. A limpeza automatica produz um registro do proprio processo.
+- Nenhum dado anterior a instalacao e retroativamente registrado.
+- Recomendacao para producao: processador de tarefas unico, migracoes SQL Alembic, logs imutaveis/externos, controle de Compliance, SSO real, politica de retencao validada.
+
+OBSERVACOES:
+- Registra login, alteracoes (POST/PUT/DELETE/PATCH), leitura de paginas e download de anexos; não grava texto dos documentos, arquivos, senhas nem JWTs.
+- O caminho da API e registrado, inclusive IDs; a planilha exportada contém metadados de auditoria.
+- A exportacao e limitada a 10.000 linhas para proteger a PoC contra uso excessivo. Use filtros para refinar.
+- Depende do banco SQLite local atual no ambiente de testes; nao use dados corporativos sem autorizacao.
+- Testes de backend passaram, a compilacao React precisa ser executada no notebook do usuario.

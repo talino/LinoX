@@ -1,0 +1,28 @@
+LinoX - Atualizacao visual da Auditoria (v2)
+
+COMPATIBILIDADE: instale somente apos LinoX_Modulo_Auditoria_90_Dias.zip.
+Este pacote inclui a versao da API e backend do pacote de Auditoria anterior, acrescida da contagem total de eventos.
+Nao inclui arquivos de banco de dados.
+
+ANTES: pare frontend e backend (Ctrl+C), faca backup de C:\Projetos\Linox, inclusive linox_poc.db.
+Extraia o ZIP em C:\Projetos\Linox mantendo as pastas. O pacote SOBRESCREVE:
+- Linox_Backend_Permissoes/app/main.py
+- linox-web/src/api/linox.ts
+- linox-web/src/components/AuditPanel.tsx
+- linox-web/src/App.css
+
+REQUISITO: nao instale sobre versoes do LinoX diferentes da auditoria anterior sem comparar antes os arquivos.
+
+Backend (Python 3.13):
+cd C:\Projetos\Linox\Linox_Backend_Permissoes
+$env:LINOX_JWT_SECRET = ([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))
+C:\Projetos\Linox\.venv313\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+
+Frontend (outro PowerShell):
+cd C:\Projetos\Linox\linox-web
+npm run build
+npm run dev
+
+Novidades: horario Sao Paulo, evento amigavel + rota tecnica, contagem total filtrada, pagina de 50 eventos, CSS responsivo sem largura minima fixa, filtros com limpar.
+NOTA: filtro por data continua sendo UTC, como API e Excel; data mostrada convertida para Sao Paulo.
+Retencao 90 dias e limpeza a cada 7 dias preservadas.

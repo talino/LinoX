@@ -1,0 +1,24 @@
+LinoX - Apps com submenu expansivel v1.3
+
+Arquivos COMPLETOS para substituir:
+ linox-web/src/App.tsx
+ linox-web/src/components/AppsPanel.tsx
+ linox-web/src/components/AppsPanel.css
+ linox-web/src/components/AppsSidebar.css (novo)
+
+Requisitos: Apps e Integracoes v1 + backend catalogo sem Jira e Confluence v1.1.
+
+Funcionalidade:
+ Clique em Apps: expande ou recolhe GitHub, Microsoft Teams, OneDrive, Power BI.
+ Clique em cada item: abre pagina de detalhes do aplicativo dentro do LinoX.
+ Clique em 'Voltar aos Apps': abre catalogo completo.
+ O backend permanece inalterado. Ainda NAO existem conexoes ou login externo.
+
+Instalacao: feche frontend; faca copia dos arquivos atuais e descompacte ZIP na pasta C:\Projetos\Linox.
+ Em seguida: cd C:\Projetos\Linox\linox-web; npm run build; npm run dev
+ Backend: cd C:\Projetos\Linox\Linox_Backend_Permissoes
+ $env:LINOX_JWT_SECRET = ([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))
+ C:\Projetos\Linox\.venv313\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+ Endereco: http://localhost:5173
+
+Validacao: nao foi possivel rodar compilacao local completa por dependencia TypeScript nativa especifica do Windows. Execute npm run build no seu PC.

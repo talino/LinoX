@@ -1,0 +1,44 @@
+LinoX — Biblioteca de Templates v1 (12 modelos originais)
+========================================================
+
+Este pacote substitui APENAS:
+  C:\Projetos\Linox\linox-web\src\App.tsx
+
+E ADICIONA:
+  C:\Projetos\Linox\linox-web\src\components\TemplatesPanel.tsx
+  C:\Projetos\Linox\linox-web\src\components\TemplatesPanel.css
+
+Foi elaborado sobre o App.tsx fornecido anteriormente no pacote Calendario v1,
+que mantém as funcionalidades de Auditoria, Páginas Recentes e Calendário.
+O pacote não contém banco de dados, senhas, variáveis de ambiente ou dependências.
+Não substitui o tema claro mais recente nem CSS do Calendário.
+
+RECOMENDACAO: faça backup antes de atualizar e confirme npm run build.
+
+COMO USAR:
+1. Entre no LinoX e escolha o espaço onde poderá criar páginas.
+2. Clique em Templates no menu lateral.
+3. Pesquise ou filtre uma categoria e abra a prévia de um modelo.
+4. Escolha a pasta de destino (necessário acesso de edição).
+5. Clique em Usar este template. O editor Tiptap abrirá com o modelo preenchido.
+6. Revise, renomeie e clique em Salvar para criar a página no backend.
+
+LIMITAÇÕES DA PRIMEIRA VERSÃO:
+- Os 12 modelos são embutidos no frontend (ainda não podem ser cadastrados
+  ou editados pelo administrador no painel).
+- Busca e categorias dos modelos são locais; nenhuma tabela nova no banco.
+- O seletor usa pastas existentes no espaço previamente selecionado.
+- Os modelos são originais LinoX; não são copias dos templates da Atlassian.
+
+INICIAR BACKEND (PowerShell 1):
+cd C:\Projetos\Linox\Linox_Backend_Permissoes
+$env:LINOX_JWT_SECRET = ([guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N'))
+C:\Projetos\Linox\.venv313\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+
+INICIAR FRONTEND (PowerShell 2):
+cd C:\Projetos\Linox\linox-web
+npm run build
+npm run dev
+
+ABRIR NAVEGADOR (PowerShell 3):
+Start-Process 'http://localhost:5173'

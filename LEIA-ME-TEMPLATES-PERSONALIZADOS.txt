@@ -1,0 +1,27 @@
+LinoX — Templates Personalizados v2
+
+Atualização da Biblioteca com criação, edição, rascunho, publicação e exclusão de modelos corporativos.
+Administradores gerenciam modelos; demais colaboradores visualizam somente modelos publicados.
+O editor visual Tiptap é utilizado para criar o conteúdo, e páginas só são criadas quando o usuário salva no editor da página.
+
+ARQUIVOS MODIFICADOS (5):
+- Linox_Backend_Permissoes/app/main.py
+- linox-web/src/api/linox.ts
+- linox-web/src/App.tsx
+- linox-web/src/components/TemplatesPanel.tsx
+- linox-web/src/components/TemplatesPanel.css
+
+INSTALAÇÃO:
+1. Pare os dois servidores com Ctrl+C.
+2. Faça backup da pasta do LinoX e especialmente do banco linox_poc.db.
+3. Na pasta C:\Projetos\Linox, extraia o ZIP com Expand-Archive -Force.
+4. No frontend execute npm run build; só depois npm run dev.
+5. Inicie backend Python 3.13 .venv313 e verifique /docs.
+
+IMPORTANTE: O backend cria automaticamente a tabela custom_templates na inicialização, sem alterar outras tabelas.
+O pacote NÃO contém banco SQLite, tokens nem dados corporativos.
+Exclusão de modelo é definitiva nesta versão da PoC; não há lixeira para templates.
+Fluxo de aprovação por segunda pessoa e histórico de versões ficam para uma próxima entrega.
+
+VALIDAÇÃO: Python compilado, API testada (admin, rascunho, publicação e bloqueio de usuários comuns), TypeScript verificado com tsc 5.8.3.
+Compilação Vite e navegação final precisam ser conferidas no Windows do usuário.

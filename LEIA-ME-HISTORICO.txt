@@ -1,0 +1,13 @@
+LinoX - Historico de versoes de paginas v1
+
+1. Pare frontend e backend. Faca backup de C:\Projetos\Linox e do arquivo Linox_Backend_Permissoes\linox_poc.db.
+2. Extraia o ZIP na pasta C:\Projetos\Linox preservando a estrutura, substituindo os 3 arquivos existentes e adicionando 2 arquivos novos.
+3. Backend: cd C:\Projetos\Linox\Linox_Backend_Permissoes
+   $env:LINOX_JWT_SECRET = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
+   C:\Projetos\Linox\.venv313\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+4. Frontend: cd C:\Projetos\Linox\linox-web ; npm run build ; npm run dev
+5. Abra http://localhost:5173 . Abra uma pagina existente, edite, salve, clique Historico.
+6. Páginas antigas: primeira edicao registra o estado anterior como v1 e o novo estado como v2.
+7. Apenas usuarios com permissao de editar podem restaurar; todos autorizados podem consultar versoes.
+8. Nao inclui banco de dados, node_modules, .venv ou credenciais.
+OBS: snapshots incluem titulo e conteudo, nao anexos nem permissoes.

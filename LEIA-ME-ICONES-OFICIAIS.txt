@@ -1,0 +1,18 @@
+LinoX — Ícones de marcas dos Apps (v1.4)
+
+Instalar somente depois do Apps Submenu v1.3.
+
+Arquivos completos substituídos:
+- linox-web/src/App.tsx
+- linox-web/src/components/AppsPanel.tsx
+- linox-web/src/components/AppsPanel.css
+
+Arquivos novos:
+- linox-web/src/components/BrandAppIcon.tsx
+- linox-web/src/components/BrandAppIcon.css
+
+Logos/marcas: imagens SVG obtidas em tempo real da API pública Iconify, que agrega iconografia das marcas, incluindo Simple Icons/MDI.
+Requer conexão com a internet para carregar as imagens; se uma imagem não carregar, aparece uma abreviação legível. Nenhuma credencial é transmitida pela mudança, e o catálogo segue sem integração ativa. Na implantação corporativa, baixar e hospedar os logos aprovados internamente após validação de diretrizes de marca e licenças.
+
+Instalação: extrair este ZIP na pasta C:\Projetos\Linox com substituição.
+Depois: cd C:\Projetos\Linox\linox-web; npm run build; npm run dev

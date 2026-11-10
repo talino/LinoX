@@ -1,0 +1,20 @@
+LinoX — Calendário v3 (cores e recorrência)
+
+BASE: instalar sobre o Calendário v2 (Dia inteiro e Detalhes).
+Arquivos: apenas backend app/main.py, frontend api/linox.ts e CalendarPanel.tsx/.css.
+NAO inclui banco de dados, .env, node_modules ou arquivos de usuário.
+
+Instalação: pare backend e frontend, faça backup do projeto e especialmente do linox_poc.db.
+Extraia o ZIP para C:\Projetos\Linox com substituição somente após confirmar que sua versão é a v2.
+Execute no frontend: npm run build e npm run dev.
+Backend: C:\Projetos\Linox\.venv313\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+
+Novidades: cores determinísticas por espaço, legenda de cores, repetição diária/semanal/mensal
+com data limite de até 366 dias e limite de 100 ocorrências. Cada ocorrência é um evento
+independente; editar/excluir uma não altera toda a série. Não há migração do banco.
+
+Teste: crie uma reunião semanal terminando em 3 semanas e confirme as 4 ocorrências.
+Teste acesso de visualizador; quem não edita não pode criar eventos.
+
+Limitações PoC: a recorrência não é uma série gerenciável; não há edição em lote,
+exceções da recorrência ou ajustes para mudanças de horário de verão.

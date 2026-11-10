@@ -1,0 +1,34 @@
+LinoX — Calendário v1 (PoC)
+
+A atualização foi preparada com base nos dois ZIPs enviados pelo usuário em 09/11/2026.
+
+Arquivos a substituir/adicionar:
+- Linox_Backend_Permissoes/app/main.py
+- linox-web/src/App.tsx
+- linox-web/src/api/linox.ts
+- linox-web/src/components/CalendarPanel.tsx (novo)
+- linox-web/src/components/CalendarPanel.css (novo)
+
+ANTES: Pare o backend/frontend, faça backup de C:\Projetos\Linox e do banco linox_poc.db.
+O ZIP NÃO contém banco de dados, .env, node_modules nem ambientes Python.
+
+PowerShell:
+Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\LinoX_Calendario_v1.zip" -DestinationPath "C:\Projetos\Linox" -Force
+
+Backend no ambiente Python 3.13:
+cd C:\Projetos\Linox\Linox_Backend_Permissoes
+$env:LINOX_JWT_SECRET = ([guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N"))
+C:\Projetos\Linox\.venv313\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+
+Frontend em segundo PowerShell:
+cd C:\Projetos\Linox\linox-web
+npm run build
+npm run dev
+
+Acesse http://localhost:5173 e clique no Calendário no menu lateral.
+Ao iniciar, SQLAlchemy create_all cria apenas a nova tabela calendar_events, sem remover outras.
+Eventos da PoC ficam no SQLite existente. Datas são transmitidas em UTC.
+Autorização: leitura conforme acesso ao espaço; escrita exige permissão de edição; admin pode editar.
+Eventos não enviam notificações; esta é uma versão inicial mensal/semanal.
+
+Observação: python -m py_compile validado neste ambiente. Build React deve ser confirmado no Windows do usuário, já que dependências no ZIP eram binários Windows.

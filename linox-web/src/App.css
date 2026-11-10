@@ -63,37 +63,22 @@
 }
 
 .lx-shell[data-theme="light"] {
-
-  --lx-bg: #f5f8fc;
-
-  --lx-panel: #fff;
-
-  --lx-panel-raised: #f5f8fc;
-
-  --lx-sidebar: #eaf0f7;
-
-  --lx-border: #dce5f0;
-
-  --lx-text: #182741;
-
-  --lx-muted: #536680;
-
-  --lx-dim: #697e97;
-
-  --lx-hover: #dfe9f4;
-
-  --lx-blue: #1d64c4;
-
-  --lx-primary: #159968;
-
-  --lx-primary-text: #fff;
-
-  --lx-accent-soft: rgba(21, 153, 104, .09);
-
-  --lx-shadow: 0 22px 55px rgba(24, 44, 75, .09);
-
+  /* Light confortável: base cinza fria, superfícies suaves e tipografia forte. */
+  --lx-bg: #e8eef3;
+  --lx-panel: #f8fafc;
+  --lx-panel-raised: #eff4f8;
+  --lx-sidebar: #dfe8ef;
+  --lx-border: #b8c8d6;
+  --lx-text: #142536;
+  --lx-muted: #35495f;
+  --lx-dim: #4b6074;
+  --lx-hover: #cedce7;
+  --lx-blue: #165b9a;
+  --lx-primary: #08794f;
+  --lx-primary-text: #ffffff;
+  --lx-accent-soft: rgba(8, 121, 79, .12);
+  --lx-shadow: 0 18px 44px rgba(25, 45, 65, .13);
   color-scheme: light;
-
 }
 
 .lx-shell button,
@@ -1077,3 +1062,30 @@
 .lx-nav-coming .lx-mini-tag { margin-left: auto; flex: 0 0 auto; }
 .lx-admin-nav-group { border-top: 1px solid var(--lx-border); padding-top: 14px; margin-top: 14px; }
 .lx-nav-item svg { flex: 0 0 17px; }
+
+
+/* LinoX v3.3 — contraste reforçado somente no tema claro. */
+.lx-shell[data-theme="light"] .lx-main {
+  background: var(--lx-bg);
+}
+.lx-shell[data-theme="light"] :is(input, select, textarea) {
+  color: var(--lx-text);
+}
+.lx-shell[data-theme="light"] :is(input, textarea)::placeholder {
+  color: var(--lx-dim);
+  opacity: 1;
+}
+.lx-shell[data-theme="light"] :is(.lx-sidebar-caption, .lx-section-title,
+  .lx-breadcrumb, .lx-editor-save-hint, .lx-result-count) {
+  color: var(--lx-dim);
+}
+.lx-shell[data-theme="light"] .lx-danger-button {
+  color: #9b2438;
+  border-color: rgba(155, 36, 56, .38);
+}
+.lx-shell[data-theme="light"] .lx-admin-badge.is-view {
+  color: #175ea4;
+}
+.lx-shell[data-theme="light"] .lx-calendar-event {
+  color: var(--lx-text);
+}

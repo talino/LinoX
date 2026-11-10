@@ -1,0 +1,26 @@
+LinoX - ícones e menu lateral v1
+
+Este pacote atualiza SOMENTE:
+- linox-web/src/App.tsx
+- linox-web/src/App.css
+
+Base: LinoX_Paginas_Recentes_v1.zip (inclui Páginas Recentes e Auditoria).
+Para não perder alterações locais posteriores, faça backup antes de extrair.
+
+MUDANÇAS:
+- Ícones SVG de Calendário, Páginas Recentes, Apps, Templates, Administração, Auditoria e Lixeira.
+- Administração, Auditoria e Lixeira agrupadas ABAIXO dos espaços e só para administradores.
+- Calendário, Apps e Templates aparecem desabilitados com etiqueta SOON (não são funcionalidades implementadas).
+- Nenhuma biblioteca npm nova necessária.
+- Nenhuma mudança no backend, banco de dados ou API.
+
+INSTALAÇÃO (PowerShell):
+cd C:\Projetos\Linox
+Copy-Item .\linox-web\src\App.tsx .\linox-web\src\App.tsx.antes-icones -Force
+Copy-Item .\linox-web\src\App.css .\linox-web\src\App.css.antes-icones -Force
+Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\LinoX_Icones_Menu_Lateral_v1.zip" -DestinationPath "C:\Projetos\Linox" -Force
+cd C:\Projetos\Linox\linox-web
+npm run build
+npm run dev
+
+Se a versão atual de App.tsx tiver sido alterada após Páginas Recentes v1, não sobrescreva sem comparar; envie os dois arquivos atuais para mesclagem segura.

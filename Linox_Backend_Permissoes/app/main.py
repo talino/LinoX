@@ -7,7 +7,7 @@ import asyncio
 from urllib.parse import quote
 from fastapi.responses import StreamingResponse
 from sqlalchemy import delete
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
 from zipfile import ZipFile, BadZipFile
 from pathlib import PurePath
@@ -103,6 +103,19 @@ class Page(Base):
     restricted: Mapped[bool] = mapped_column(Boolean, default=False)
     deleted_at: Mapped[str | None] = mapped_column(String(40), nullable=True, default=None)
     deleted_by: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+class PageVersion(Base):
+    """Immutable page snapshot. Historical pages are not auto-migrated: first edit captures baseline."""
+    __tablename__ = 'page_versions'
+    __table_args__ = (UniqueConstraint('page_id', 'version_number'),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    page_id: Mapped[int] = mapped_column(ForeignKey('pages.id'), index=True)
+    version_number: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(200))
+    content: Mapped[str] = mapped_column(Text)
+    author_id: Mapped[int] = mapped_column(ForeignKey('users.id'))
+    created_at: Mapped[str] = mapped_column(String(40))
+    operation: Mapped[str] = mapped_column(String(20))
+
 class RecentPage(Base):
     """Histórico individual de acessos; não armazena conteúdo das páginas."""
     __tablename__ = 'recent_pages'
@@ -137,6 +150,43 @@ class AuditSchedule(Base):
     __tablename__ = 'audit_schedule'
     id: Mapped[int] = mapped_column(primary_key=True)
     last_run_at: Mapped[str] = mapped_column(String(40))
+
+class CalendarEvent(Base):
+    __tablename__ = 'calendar_events'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    space_id: Mapped[int] = mapped_column(ForeignKey('spaces.id'), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default='')
+    starts_at: Mapped[str] = mapped_column(String(40), index=True)
+    ends_at: Mapped[str] = mapped_column(String(40))
+    created_by: Mapped[int] = mapped_column(ForeignKey('users.id'))
+    all_day: Mapped[bool] = mapped_column(Boolean, default=False, server_default='0')
+
+class CustomTemplate(Base):
+    """Corporate templates: only admins may create/change; drafts hidden from readers."""
+    __tablename__ = 'custom_templates'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(160))
+    category: Mapped[str] = mapped_column(String(40))
+    icon: Mapped[str] = mapped_column(String(20), default='📄')
+    description: Mapped[str] = mapped_column(String(400), default='')
+    html: Mapped[str] = mapped_column(Text, default='')
+    published: Mapped[bool] = mapped_column(Boolean, default=False, server_default='0')
+    created_by: Mapped[int] = mapped_column(ForeignKey('users.id'))
+    updated_at: Mapped[str] = mapped_column(String(40))
+    approval_status: Mapped[str] = mapped_column(String(20), default='draft', server_default='draft')
+    submitted_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reviewed_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reviewed_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    review_note: Mapped[str] = mapped_column(Text, default='', server_default='')
+
+class AppCatalogSetting(Base):
+    """Admin-managed PoC catalog flags; no credentials or external connections."""
+    __tablename__ = 'app_catalog_settings'
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
 class PageGrant(Base):
     __tablename__ = 'page_grants'
@@ -604,7 +654,11 @@ def create_page(space_id: int, body: PageIn, user: User = Depends(current_user),
     folder = session.get(Folder, body.folder_id)
     if not folder or folder.space_id != space_id or not folder_available(session, folder): fail('Pasta inválida', 400)
     page = Page(space_id=space_id, **body.model_dump())
-    session.add(page); session.commit(); session.refresh(page)
+    session.add(page); session.flush()
+    session.add(PageVersion(page_id=page.id, version_number=1, title=page.title,
+                            content=page.content, author_id=user.id,
+                            created_at=audit_now(), operation='created'))
+    session.commit(); session.refresh(page)
     return page_out(page)
 
 @app.get('/me/recent-pages')
@@ -652,8 +706,71 @@ def edit_page(page_id: int, body: PageUpdate, user: User = Depends(current_user)
     page = session.get(Page, page_id)
     if not page: fail('Página inexistente', 404)
     page_access(session, user, page, edit=True)
+    if page.title == body.title and page.content == body.content:
+        return page_out(page)
+    existing = session.scalars(select(PageVersion).where(PageVersion.page_id == page.id)
+                               .order_by(PageVersion.version_number.desc())).first()
+    if existing is None:
+        # Legacy pages predate history. Preserve their existing content before any changes.
+        session.add(PageVersion(page_id=page.id, version_number=1, title=page.title,
+                                content=page.content, author_id=user.id,
+                                created_at=audit_now(), operation='baseline'))
+        next_number = 2
+    else:
+        next_number = existing.version_number + 1
     page.title, page.content = body.title, body.content
+    session.add(PageVersion(page_id=page.id, version_number=next_number,
+                            title=page.title, content=page.content,
+                            author_id=user.id, created_at=audit_now(), operation='edited'))
     session.commit(); return page_out(page)
+
+def page_version_out(item: PageVersion, session: Session, include_content: bool = False):
+    author = session.get(User, item.author_id)
+    data = {'id': item.id, 'page_id': item.page_id, 'version_number': item.version_number,
+            'title': item.title, 'author': author.email if author else 'Usuário indisponível',
+            'created_at': item.created_at, 'operation': item.operation}
+    if include_content:
+        data['content'] = item.content
+    return data
+
+@app.get('/pages/{page_id}/versions')
+def list_page_versions(page_id: int, user: User = Depends(current_user), session: Session = Depends(db)):
+    page = session.get(Page, page_id)
+    if not page: fail('Página inexistente', 404)
+    page_access(session, user, page)
+    versions = session.scalars(select(PageVersion).where(PageVersion.page_id == page_id)
+                               .order_by(PageVersion.version_number.desc()).limit(200)).all()
+    return [page_version_out(item, session) for item in versions]
+
+@app.get('/pages/{page_id}/versions/{version_id}')
+def get_page_version(page_id: int, version_id: int, user: User = Depends(current_user), session: Session = Depends(db)):
+    page = session.get(Page, page_id)
+    if not page: fail('Página inexistente', 404)
+    page_access(session, user, page)
+    item = session.get(PageVersion, version_id)
+    if not item or item.page_id != page_id: fail('Versão inexistente', 404)
+    return page_version_out(item, session, include_content=True)
+
+@app.post('/pages/{page_id}/versions/{version_id}/restore')
+def restore_page_version(page_id: int, version_id: int, user: User = Depends(current_user), session: Session = Depends(db)):
+    page = session.get(Page, page_id)
+    if not page: fail('Página inexistente', 404)
+    page_access(session, user, page, edit=True)
+    item = session.get(PageVersion, version_id)
+    if not item or item.page_id != page_id: fail('Versão inexistente', 404)
+    last = session.scalars(select(PageVersion).where(PageVersion.page_id == page_id)
+                           .order_by(PageVersion.version_number.desc())).first()
+    if last is None:
+        session.add(PageVersion(page_id=page.id,version_number=1,title=page.title,
+                                content=page.content,author_id=user.id,
+                                created_at=audit_now(), operation='baseline'))
+    page.title, page.content = item.title, item.content
+    session.add(PageVersion(page_id=page.id, version_number=(last.version_number if last else 1) + 1,
+                            title=item.title, content=item.content,
+                            author_id=user.id, created_at=audit_now(), operation='restored'))
+    audit_write(session,user.id,user.email,'RESTAURAR_VERSAO_PAGINA',f'pagina:{page_id};versao:{item.version_number}')
+    session.commit()
+    return page_out(page)
 
 @app.put('/pages/{page_id}/restrictions')
 def restrict_page(page_id: int, body: RestrictionIn, user: User = Depends(current_user), session: Session = Depends(db)):
@@ -937,7 +1054,236 @@ def admin_audit_export(after: str | None = None, before: str | None = None,
        headers={'Content-Disposition': "attachment; filename*=UTF-8''linox_auditoria.xlsx",
                 'Cache-Control':'no-store'})
 
+# Calendário: horários UTC, autorização no backend e registro das mutações na auditoria.
+class CalendarEventInput(BaseModel):
+    repeat: Literal['none', 'daily', 'weekly', 'monthly'] = 'none'
+    repeat_until: date | None = None
+    all_day: bool = False
+    space_id: int
+    title: str = Field(min_length=1, max_length=160)
+    description: str = Field(default='',max_length=4000)
+    starts_at: datetime
+    ends_at: datetime
+
+def calendar_times(data: CalendarEventInput):
+    if data.starts_at.tzinfo is None or data.ends_at.tzinfo is None:
+        fail('Fuso horário obrigatório', 422)
+    start=data.starts_at.astimezone(timezone.utc)
+    end=data.ends_at.astimezone(timezone.utc)
+    if end<=start or end-start>timedelta(days=31):fail('Intervalo de evento inválido',422)
+    return start.isoformat(timespec='seconds'),end.isoformat(timespec='seconds')
+
+def calendar_json(row: CalendarEvent,name: str):
+    return {'id':row.id,'space_id':row.space_id,'space_name':name,'title':row.title,
+            'description':row.description,'starts_at':row.starts_at,'ends_at':row.ends_at,'created_by':row.created_by,'all_day':bool(row.all_day)}
+
+@app.get('/calendar/events')
+def list_calendar_events(from_at: datetime,to_at:datetime,space_id:int|None=None,user:User=Depends(current_user),session:Session=Depends(db)):
+    if from_at.tzinfo is None or to_at.tzinfo is None:fail('Fuso horário obrigatório',422)
+    start,end=from_at.astimezone(timezone.utc),to_at.astimezone(timezone.utc)
+    if end<=start or end-start>timedelta(days=70):fail('Intervalo de consulta inválido',422)
+    if space_id is not None:space_access(session,user,space_id)
+    stmt=select(CalendarEvent,Space.name).join(Space,CalendarEvent.space_id==Space.id).where(
+        Space.deleted_at.is_(None),CalendarEvent.starts_at<end.isoformat(timespec='seconds'),
+        CalendarEvent.ends_at>start.isoformat(timespec='seconds'))
+    if space_id is not None:stmt=stmt.where(CalendarEvent.space_id==space_id)
+    if not user.admin:
+        stmt=stmt.join(Membership,Membership.space_id==Space.id).where(
+            Membership.user_id==user.id,Membership.manager_approved==True)
+    return [calendar_json(event,name) for event,name in session.execute(stmt.order_by(CalendarEvent.starts_at)).all()]
+
+@app.post('/calendar/events',status_code=201)
+def create_calendar_event(body:CalendarEventInput,user:User=Depends(current_user),session:Session=Depends(db)):
+    space=space_access(session,user,body.space_id,edit=True)
+    start,end=calendar_times(body)
+    name=body.title.strip()
+    if not name:fail('Título obrigatório',422)
+    # Cada ocorrência recorrente é independente nesta versão da PoC.
+    # Limites evitam a criação acidental de milhares de eventos.
+    first=body.starts_at
+    finish=body.ends_at
+    if body.repeat != 'none':
+        if body.repeat_until is None:fail('Informe a data final da recorrência',422)
+        if body.repeat_until < first.date():fail('Data final anterior ao início',422)
+        if body.repeat_until > first.date() + timedelta(days=366):fail('Recorrência limitada a um ano',422)
+    occurrences=[]
+    index=0
+    while True:
+        if body.repeat == 'daily':
+            new_start=first+timedelta(days=index)
+        elif body.repeat == 'weekly':
+            new_start=first+timedelta(weeks=index)
+        elif body.repeat == 'monthly':
+            import calendar as pycalendar
+            m=(first.month-1)+index
+            year=first.year+m//12
+            month=m%12+1
+            day=min(first.day,pycalendar.monthrange(year,month)[1])
+            new_start=first.replace(year=year,month=month,day=day)
+        else:
+            new_start=first
+        if body.repeat != 'none' and new_start.date() > body.repeat_until:break
+        if len(occurrences)>=100:fail('Limite de 100 ocorrências por série',422)
+        new_end=new_start+(finish-first)
+        occurrences.append(CalendarEvent(space_id=space.id,title=name,description=body.description,
+            starts_at=new_start.astimezone(timezone.utc).isoformat(timespec='seconds'),
+            ends_at=new_end.astimezone(timezone.utc).isoformat(timespec='seconds'),
+            created_by=user.id,all_day=body.all_day))
+        index+=1
+        if body.repeat == 'none':break
+    session.add_all(occurrences);session.commit()
+    session.refresh(occurrences[0])
+    response=calendar_json(occurrences[0],space.name)
+    response['occurrences_created']=len(occurrences)
+    return response
+
+@app.put('/calendar/events/{event_id}')
+def update_calendar_event(event_id:int,body:CalendarEventInput,user:User=Depends(current_user),session:Session=Depends(db)):
+    row=session.get(CalendarEvent,event_id)
+    if row is None:fail('Evento não encontrado',404)
+    space_access(session,user,row.space_id,edit=True)
+    space=space_access(session,user,body.space_id,edit=True)
+    start,end=calendar_times(body)
+    name=body.title.strip()
+    if not name:fail('Título obrigatório',422)
+    row.space_id,row.title,row.description=space.id,name,body.description
+    row.starts_at,row.ends_at=start,end
+    row.all_day=body.all_day
+    session.commit()
+    return calendar_json(row,space.name)
+
+@app.delete('/calendar/events/{event_id}')
+def delete_calendar_event(event_id:int,user:User=Depends(current_user),session:Session=Depends(db)):
+    row=session.get(CalendarEvent,event_id)
+    if row is None:fail('Evento não encontrado',404)
+    space_access(session,user,row.space_id,edit=True)
+    session.delete(row);session.commit()
+    return {'ok':True}
+
+
+# Templates corporativos (PoC): persistência no SQLite, rascunho e publicação administrativa.
+class CustomTemplateInput(BaseModel):
+    title: str = Field(min_length=2, max_length=160)
+    category: Literal['Reuniões','Projetos','Tecnologia','Operações','Pessoas'] = 'Projetos'
+    icon: str = Field(default='📄', min_length=1, max_length=20)
+    description: str = Field(default='', max_length=400)
+    html: str = Field(min_length=1, max_length=100_000)
+    # Mantido apenas por compatibilidade com clientes anteriores; a API NÃO publica por este campo.
+    published: bool = False
+
+class TemplateReviewInput(BaseModel):
+    note: str = Field(default='', max_length=1000)
+
+def template_out(item: CustomTemplate) -> dict:
+    return dict(id=item.id, title=item.title, category=item.category, icon=item.icon,
+                description=item.description, html=item.html, published=item.published,
+                approval_status=item.approval_status, created_by=item.created_by,
+                submitted_by=item.submitted_by, reviewed_by=item.reviewed_by,
+                reviewed_at=item.reviewed_at, review_note=item.review_note,
+                updated_at=item.updated_at, custom=True)
+
+@app.get('/templates/custom')
+def list_custom_templates(user: User = Depends(current_user), session: Session = Depends(db)):
+    stmt = select(CustomTemplate)
+    if not user.admin: stmt = stmt.where(CustomTemplate.published.is_(True))
+    return [template_out(item) for item in session.scalars(stmt.order_by(CustomTemplate.id.desc())).all()]
+
+@app.post('/admin/templates/custom', status_code=201)
+def create_custom_template(data: CustomTemplateInput, user: User = Depends(current_user), session: Session = Depends(db)):
+    admin_only(user)
+    content = data.model_dump(exclude={'published'})
+    item = CustomTemplate(**content, created_by=user.id, published=False,
+                          approval_status='draft', updated_at=audit_now())
+    session.add(item); session.commit(); session.refresh(item)
+    audit_write(session,user.id,user.email,'TEMPLATE_RASCUNHO',f'template:{item.id}')
+    return template_out(item)
+
+@app.put('/admin/templates/custom/{template_id}')
+def update_custom_template(template_id: int, data: CustomTemplateInput,
+                           user: User = Depends(current_user), session: Session = Depends(db)):
+    admin_only(user)
+    item = session.get(CustomTemplate, template_id)
+    if not item: fail('Template não encontrado', 404)
+    if item.approval_status == 'pending': fail('Template enviado para aprovação. Aguarde a revisão.',409)
+    for field,value in data.model_dump(exclude={'published'}).items(): setattr(item,field,value)
+    # Uma alteração invalida a aprovação existente e retira o conteúdo do catálogo público.
+    item.published = False
+    item.approval_status = 'draft'
+    item.submitted_by = None
+    item.reviewed_by = None
+    item.reviewed_at = None
+    item.review_note = ''
+    item.updated_at = audit_now();session.commit()
+    audit_write(session,user.id,user.email,'TEMPLATE_EDITADO',f'template:{item.id}')
+    return template_out(item)
+
+@app.post('/admin/templates/custom/{template_id}/submit')
+def submit_custom_template(template_id: int, user: User = Depends(current_user),session: Session=Depends(db)):
+    admin_only(user)
+    item=session.get(CustomTemplate,template_id)
+    if not item: fail('Template não encontrado',404)
+    if item.approval_status not in ('draft','rejected'): fail('Template não está em rascunho',409)
+    item.approval_status='pending';item.published=False;item.submitted_by=user.id
+    item.reviewed_by=None;item.reviewed_at=None;item.review_note='';item.updated_at=audit_now()
+    session.commit();audit_write(session,user.id,user.email,'TEMPLATE_ENVIADO_APROVACAO',f'template:{item.id}')
+    return template_out(item)
+
+@app.post('/admin/templates/custom/{template_id}/approve')
+def approve_custom_template(template_id:int,data:TemplateReviewInput,user:User=Depends(current_user),session:Session=Depends(db)):
+    admin_only(user)
+    item=session.get(CustomTemplate,template_id)
+    if not item:fail('Template não encontrado',404)
+    if item.approval_status!='pending':fail('Template não está aguardando aprovação',409)
+    if item.submitted_by==user.id or item.created_by==user.id:fail('A aprovação deve ser feita por outro administrador',403)
+    item.approval_status='approved';item.published=True;item.reviewed_by=user.id
+    item.reviewed_at=audit_now();item.review_note=data.note;item.updated_at=audit_now()
+    session.commit();audit_write(session,user.id,user.email,'TEMPLATE_APROVADO',f'template:{item.id}')
+    return template_out(item)
+
+@app.post('/admin/templates/custom/{template_id}/reject')
+def reject_custom_template(template_id:int,data:TemplateReviewInput,user:User=Depends(current_user),session:Session=Depends(db)):
+    admin_only(user)
+    item=session.get(CustomTemplate,template_id)
+    if not item:fail('Template não encontrado',404)
+    if item.approval_status!='pending':fail('Template não está aguardando aprovação',409)
+    if item.submitted_by==user.id or item.created_by==user.id:fail('A revisão deve ser feita por outro administrador',403)
+    if not data.note.strip():fail('Informe o motivo da devolução',422)
+    item.approval_status='rejected';item.published=False;item.reviewed_by=user.id
+    item.reviewed_at=audit_now();item.review_note=data.note.strip();item.updated_at=audit_now()
+    session.commit();audit_write(session,user.id,user.email,'TEMPLATE_REPROVADO',f'template:{item.id}')
+    return template_out(item)
+
+@app.delete('/admin/templates/custom/{template_id}')
+def delete_custom_template(template_id: int, user: User = Depends(current_user), session: Session = Depends(db)):
+    admin_only(user)
+    item = session.get(CustomTemplate, template_id)
+    if not item: fail('Template não encontrado', 404)
+    session.delete(item);session.commit()
+    audit_write(session,user.id,user.email,'TEMPLATE_EXCLUIDO',f'template:{template_id}')
+    return {'ok': True}
+
+
 Base.metadata.create_all(engine)
+
+# Atualização aditiva para instalações que já possuem templates personalizados.
+with engine.begin() as conn:
+    existing = {c['name'] for c in inspect(conn).get_columns('custom_templates')}
+    additions = {
+        'approval_status': "VARCHAR(20) NOT NULL DEFAULT 'draft'",
+        'submitted_by': 'INTEGER', 'reviewed_by': 'INTEGER',
+        'reviewed_at': 'VARCHAR(40)', 'review_note': "TEXT NOT NULL DEFAULT ''",
+    }
+    for col, definition in additions.items():
+        if col not in existing:
+            conn.execute(text(f'ALTER TABLE custom_templates ADD COLUMN {col} {definition}'))
+    # Modelos publicados antes da implantação continuam disponíveis no catálogo.
+    conn.execute(text("UPDATE custom_templates SET approval_status='approved' WHERE published=1 AND approval_status='draft'"))
+
+
+# Migração aditiva: eventos antigos são considerados eventos com horário.
+with engine.begin() as conn:
+    if 'all_day' not in {c['name'] for c in inspect(conn).get_columns('calendar_events')}:
+        conn.execute(text("ALTER TABLE calendar_events ADD COLUMN all_day BOOLEAN NOT NULL DEFAULT 0"))
 
 # Migração de esquema aditiva, sem recriar tabelas ou apagar conteúdo da PoC.
 with engine.begin() as conn:
@@ -988,3 +1334,40 @@ def search_knowledge(q: str = '', user: User = Depends(current_user), session: S
         if len(results) >= 50:
             break
     return results[:50]
+
+
+# Catálogo de Apps da PoC: nenhum conector externo é iniciado nesta versão.
+APP_CATALOG = (
+    {'key':'github', 'name':'GitHub', 'description':'Planejamento de referência a repositórios e pull requests.', 'category':'Desenvolvimento', 'icon':'💻'},
+    {'key':'teams', 'name':'Microsoft Teams', 'description':'Planejamento de notificações e colaboração em equipes.', 'category':'Comunicação', 'icon':'💬'},
+    {'key':'onedrive', 'name':'OneDrive', 'description':'Planejamento de acesso controlado a arquivos corporativos.', 'category':'Arquivos', 'icon':'☁️'},
+    {'key':'powerbi', 'name':'Power BI', 'description':'Planejamento de painéis e indicadores incorporados.', 'category':'Dados', 'icon':'📊'},
+)
+
+class AppCatalogUpdate(BaseModel):
+    enabled: bool
+
+def catalog_out(item: dict, session: Session) -> dict:
+    flag = session.get(AppCatalogSetting, item['key'])
+    return {**item, 'enabled': bool(flag.enabled) if flag else False, 'ready': False}
+
+@app.get('/apps/catalog')
+def list_catalog_apps(user: User = Depends(current_user), session: Session = Depends(db)):
+    return [catalog_out(item, session) for item in APP_CATALOG]
+
+@app.put('/admin/apps/catalog/{app_key}')
+def update_catalog_app(app_key: str, data: AppCatalogUpdate,
+                       user: User = Depends(current_user), session: Session = Depends(db)):
+    admin_only(user)
+    item = next((a for a in APP_CATALOG if a['key'] == app_key), None)
+    if item is None: fail('App não encontrado', 404)
+    flag = session.get(AppCatalogSetting, app_key)
+    if flag is None:
+        flag = AppCatalogSetting(key=app_key)
+        session.add(flag)
+    flag.enabled = data.enabled
+    flag.updated_by = user.id
+    flag.updated_at = audit_now()
+    session.commit()
+    audit_write(session, user.id, user.email, 'APP_CATALOGO_ATUALIZADO', f'app:{app_key}:habilitado={data.enabled}')
+    return catalog_out(item, session)

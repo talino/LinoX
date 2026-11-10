@@ -1,0 +1,17 @@
+LinoX — Correção Apps navegável (v1.2)
+
+Este pacote substitui APENAS os 4 arquivos de frontend listados abaixo.
+NÃO substitui o banco SQLite ou o backend.
+
+- linox-web/src/App.tsx (rota Apps e item clicável)
+- linox-web/src/api/linox.ts (cliente para catálogo de apps)
+- linox-web/src/components/AppsPanel.tsx (interface do catálogo)
+- linox-web/src/components/AppsPanel.css (estilos)
+
+Pré-requisito: backend já atualizado com Apps sem Jira/Confluence v1.1.
+
+Faça backup dos arquivos atuais antes de extrair; esta versão corresponde à estrutura
+mais recente disponível nesta conversa, e pode sobrescrever personalizações locais
+posteriores. Teste com npm run build.
+
+Para restaurar, copie os quatro arquivos do backup para seus caminhos originais.

@@ -1,0 +1,11 @@
+/* Ícones de marcas do catálogo — cores preservadas nos temas claro e escuro */
+.lx-brand-app { width:28px; height:28px; flex:0 0 28px; display:inline-flex; justify-content:center; align-items:center; border-radius:8px; background:rgba(116,136,160,.16); }
+.lx-brand-app img { width:20px; height:20px; display:block; object-fit:contain; }
+.lx-brand-app--large { width:52px; height:52px; flex-basis:52px; border-radius:12px; }
+.lx-brand-app--large img { width:32px; height:32px; }
+.lx-brand-app--github {background:#24292f;}
+.lx-brand-app--teams {background:rgba(98,100,167,.16);}
+.lx-brand-app--onedrive {background:rgba(0,120,212,.13);}
+.lx-brand-app--powerbi {background:rgba(242,200,17,.14);}
+.lx-brand-app-fallback {font-size:11px;font-weight:800;color:inherit;}
+.lx-brand-app--github .lx-brand-app-fallback {color:#fff;}

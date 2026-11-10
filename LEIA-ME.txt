@@ -1,0 +1,16 @@
+LinoX — Calendário v3.4: contraste dos eventos
+
+Arquivos completos:
+- linox-web/src/components/CalendarPanel.tsx
+- linox-web/src/components/CalendarPanel.css
+
+Corrige textos claros demais e cores apagadas no tema claro, sem mudar o tema escuro global.
+Mantém: mês/ano em 20px; filtro de espaços em 220px; eventos recorrentes, dia inteiro e detalhes.
+Não altera o backend nem o banco de dados.
+
+INSTALAÇÃO
+1. Feche os servidores com Ctrl+C; faça backup dos dois arquivos atuais.
+2. Extraia o ZIP em C:\Projetos\Linox com -Force.
+3. Frontend: cd C:\Projetos\Linox\linox-web ; npm run build ; npm run dev
+4. Backend em terminal separado com o Python .venv313.
+5. Atualize o navegador com Ctrl+F5.

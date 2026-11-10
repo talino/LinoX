@@ -1,3 +1,8 @@
+export type LinoxCatalogApp = { key: string; name: string; description: string; category: string; icon: string; enabled: boolean; ready: boolean };
+export type LinoxCustomTemplate = { id:number;title:string;category:'Reuniões'|'Projetos'|'Tecnologia'|'Operações'|'Pessoas';icon:string;description:string;html:string;published:boolean;updated_at:string;created_by:number;submitted_by:number|null;reviewed_by:number|null;reviewed_at:string|null;review_note:string;approval_status:'draft'|'pending'|'approved'|'rejected';custom:true };
+export type LinoxCustomTemplateInput = Pick<LinoxCustomTemplate,'title'|'category'|'icon'|'description'|'html'|'published'>;
+export type LinoxCalendarEvent = {id:number;space_id:number;space_name:string;title:string;description:string;starts_at:string;ends_at:string;created_by:number;all_day:boolean};
+export type LinoxCalendarInput = {space_id:number;title:string;description:string;starts_at:string;ends_at:string;all_day:boolean;repeat?:'none'|'daily'|'weekly'|'monthly';repeat_until?:string|null};
 export type LinoxRecentPage = {page_id:number; title:string; space_id:number; space_name:string; folder_id:number; viewed_at:string};
 export type LinoxAuditEvent = {id: number;created_at: string; actor_email: string; action: string; resource: string; result: string};
 export type LinoxAuditResponse = {items: LinoxAuditEvent[];total: number;limit: number;offset: number;retention_days: number;cleanup_every_days: number};
@@ -7,6 +12,7 @@ export type LinoxSearchItem = { kind: 'space' | 'folder' | 'page'; id: number; s
 export type LinoxUser = { id: number; email: string; admin: boolean };
 export type LinoxSpace = { id: number; name: string; requester_id: number };
 export type LinoxFolder = { id: number; name: string; parent_id: number | null };
+export type LinoxPageVersion = { id:number; page_id:number; version_number:number; title:string; author:string; created_at:string; operation:'created'|'baseline'|'edited'|'restored'; content?:string };
 export type LinoxPage = { id: number; folder_id: number; title: string; content: string; restricted: boolean };
 export type LinoxTree = { space_id: number; folders: LinoxFolder[]; pages: LinoxPage[] };
 export type LinoxTrashItem = { kind: 'space'|'folder'|'page'; id: number; name: string; space_id: number; deleted_at: string; deleted_by: number | null };
@@ -40,6 +46,22 @@ async function request<T>(path: string, token?: string, init: RequestInit = {}):
   return data as T;
 }
 export const linoxApi = {
+  catalogApps: (token:string) => request<LinoxCatalogApp[]>('/apps/catalog', token),
+  setCatalogAppEnabled: (token:string,key:string,enabled:boolean) => request<LinoxCatalogApp>(`/admin/apps/catalog/${encodeURIComponent(key)}`,token,{method:'PUT',body:JSON.stringify({enabled})}),
+  customTemplates: (token:string) => request<LinoxCustomTemplate[]>('/templates/custom', token),
+  createCustomTemplate: (token:string, data:LinoxCustomTemplateInput) => request<LinoxCustomTemplate>('/admin/templates/custom',token,{method:'POST',body:JSON.stringify(data)}),
+  updateCustomTemplate: (token:string,id:number,data:LinoxCustomTemplateInput) => request<LinoxCustomTemplate>(`/admin/templates/custom/${id}`,token,{method:'PUT',body:JSON.stringify(data)}),
+  submitCustomTemplate: (token:string,id:number) => request<LinoxCustomTemplate>(`/admin/templates/custom/${id}/submit`,token,{method:'POST'}),
+  approveCustomTemplate: (token:string,id:number,note='') => request<LinoxCustomTemplate>(`/admin/templates/custom/${id}/approve`,token,{method:'POST',body:JSON.stringify({note})}),
+  rejectCustomTemplate: (token:string,id:number,note:string) => request<LinoxCustomTemplate>(`/admin/templates/custom/${id}/reject`,token,{method:'POST',body:JSON.stringify({note})}),
+  deleteCustomTemplate: (token:string,id:number) => request<{ok:boolean}>(`/admin/templates/custom/${id}`,token,{method:'DELETE'}),
+  calendarList: (token:string,start:string,end:string,spaceId:number|null) => {
+    const qs=new URLSearchParams({from_at:start,to_at:end});if(spaceId!==null)qs.set('space_id',String(spaceId));
+    return request<LinoxCalendarEvent[]>(`/calendar/events?${qs}`,token);
+  },
+  calendarCreate: (token:string,data:LinoxCalendarInput) => request<LinoxCalendarEvent>('/calendar/events',token,{method:'POST',body:JSON.stringify(data)}),
+  calendarUpdate: (token:string,id:number,data:LinoxCalendarInput) => request<LinoxCalendarEvent>(`/calendar/events/${id}`,token,{method:'PUT',body:JSON.stringify(data)}),
+  calendarDelete: (token:string,id:number) => request<{ok:boolean}>(`/calendar/events/${id}`,token,{method:'DELETE'}),
   recentPages: (token: string) => request<LinoxRecentPage[]>('/me/recent-pages', token),
   auditEvents: (token:string, params: URLSearchParams) => request<LinoxAuditResponse>(`/admin/audit/events?${params.toString()}`, token),
   async exportAudit(token:string, params:URLSearchParams) {
@@ -61,6 +83,9 @@ export const linoxApi = {
   tree: (token: string, id: number) => request<LinoxTree>(`/spaces/${id}/tree`, token),
   permissions: (token: string, id: number) => request<LinoxPermission>(`/spaces/${id}/permissions`, token),
   page: (token: string, id: number) => request<LinoxPage>(`/pages/${id}`, token),
+  pageVersions: (token:string,id:number) => request<LinoxPageVersion[]>(`/pages/${id}/versions`,token),
+  pageVersion: (token:string,id:number,versionId:number) => request<LinoxPageVersion>(`/pages/${id}/versions/${versionId}`,token),
+  restorePageVersion: (token:string,id:number,versionId:number) => request<LinoxPage>(`/pages/${id}/versions/${versionId}/restore`,token,{method:'POST'}),
   attachments: (token: string, pageId: number) => request<LinoxAttachment[]>(`/pages/${pageId}/attachments`, token),
   uploadAttachment: (token: string, pageId: number, file: File) => {
     const fd = new FormData(); fd.append('file', file);
