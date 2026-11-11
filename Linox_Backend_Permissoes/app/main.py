@@ -394,6 +394,8 @@ def page_out(page): return {'id': page.id, 'folder_id': page.folder_id, 'title':
 
 @app.post('/setup/first-admin')
 def first_admin(body: UserIn, session: Session = Depends(db)):
+    if os.environ.get('LINOX_PUBLIC_DEMO', '').strip() == '1':
+        fail('Cadastro inicial desabilitado na demonstração pública', 403)
     # Bootstrap only while there are no users; do not expose bootstrap after first account.
     if session.scalar(select(User.id).limit(1)) is not None: fail('Instalação já iniciada', 403)
     u = User(email=body.email.lower(), password_hash=hash_password(body.password), admin=True)
@@ -1264,6 +1266,23 @@ def delete_custom_template(template_id: int, user: User = Depends(current_user),
 
 
 Base.metadata.create_all(engine)
+
+# Apenas para demonstração pública descartável no Render.
+# Exige credenciais privadas e desabilita cadastro inicial pela rede.
+@app.on_event('startup')
+def linox_public_demo_bootstrap():
+    if os.environ.get('LINOX_PUBLIC_DEMO', '').strip() != '1':
+        return
+    demo_email = os.environ.get('LINOX_DEMO_ADMIN_EMAIL', '').strip().lower()
+    demo_password = os.environ.get('LINOX_DEMO_ADMIN_PASSWORD', '')
+    demo_jwt = os.environ.get('LINOX_JWT_SECRET', '')
+    if '@' not in demo_email or len(demo_password) < 16 or len(demo_jwt) < 48:
+        raise RuntimeError('Demo pública: configure email, senha (>=16 caracteres) e JWT secret (>=48 caracteres) no Render.')
+    with SessionLocal() as session:
+        if session.scalar(select(User.id).limit(1)) is None:
+            session.add(User(email=demo_email, password_hash=hash_password(demo_password), admin=True))
+            session.commit()
+
 
 # Atualização aditiva para instalações que já possuem templates personalizados.
 with engine.begin() as conn:
