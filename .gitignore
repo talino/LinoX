@@ -67,3 +67,6 @@ dist/
 *.backup-*
 *.bak
 *.zip
+/Linox_AI_Backend_v0_2/
+/Linox_AI_Chat_v0_3/
+/Linox_AI_v0_1/
