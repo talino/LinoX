@@ -1,3 +1,8 @@
+// O endereco do backend publicado e definido no build do Render via VITE_LINOX_API_URL.
+// No localhost, o proxy /api continua funcionando normalmente.
+const API_ROOT = (import.meta.env.VITE_LINOX_API_URL || '/api').replace(/\/$/, '');
+const apiUrl = (path: string) => `${API_ROOT}${path}`;
+
 export type LinoxCatalogApp = { key: string; name: string; description: string; category: string; icon: string; enabled: boolean; ready: boolean };
 export type LinoxCustomTemplate = { id:number;title:string;category:'Reuniões'|'Projetos'|'Tecnologia'|'Operações'|'Pessoas';icon:string;description:string;html:string;published:boolean;updated_at:string;created_by:number;submitted_by:number|null;reviewed_by:number|null;reviewed_at:string|null;review_note:string;approval_status:'draft'|'pending'|'approved'|'rejected';custom:true };
 export type LinoxCustomTemplateInput = Pick<LinoxCustomTemplate,'title'|'category'|'icon'|'description'|'html'|'published'>;
@@ -38,8 +43,8 @@ async function request<T>(path: string, token?: string, init: RequestInit = {}):
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (init.body && !(init.body instanceof URLSearchParams) && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json');
   let response: Response;
-  try { response = await fetch(`/api${path}`, { ...init, headers, cache: 'no-store', credentials: 'same-origin' }); }
-  catch { throw new ApiError(0, 'Não foi possível conectar ao backend. Verifique a porta 8000.'); }
+  try { response = await fetch(apiUrl(path), { ...init, headers, cache: 'no-store', credentials: 'include' }); }
+  catch { throw new ApiError(0, 'Não foi possível conectar ao backend. Confira a conexão ou aguarde o servidor gratuito despertar.'); }
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = data && typeof data === 'object' && 'detail' in data ? (data as { detail: unknown }).detail : null;
@@ -67,7 +72,7 @@ export const linoxApi = {
   recentPages: (token: string) => request<LinoxRecentPage[]>('/me/recent-pages', token),
   auditEvents: (token:string, params: URLSearchParams) => request<LinoxAuditResponse>(`/admin/audit/events?${params.toString()}`, token),
   async exportAudit(token:string, params:URLSearchParams) {
-    const response=await fetch(`/api/admin/audit/export?${params.toString()}`, {headers:{Authorization:`Bearer ${token}`},cache:'no-store'});
+    const response=await fetch(apiUrl(`/admin/audit/export?${params.toString()}`), {headers:{Authorization:`Bearer ${token}`},cache:'no-store'});
     if(!response.ok) throw new ApiError(response.status, `Falha na exportação (HTTP ${response.status})`);
     const blob=await response.blob();const url=URL.createObjectURL(blob);
     const a=document.createElement('a');a.href=url;a.download='linox_auditoria.xlsx';document.body.appendChild(a);a.click();a.remove();
@@ -101,7 +106,7 @@ export const linoxApi = {
   async attachmentBlob(token: string, id: number): Promise<Blob> {
     let response: Response;
     try {
-      response = await fetch(`/api/attachments/${id}/download`, {
+      response = await fetch(apiUrl(`/attachments/${id}/download`), {
         headers: { Authorization: `Bearer ${token}` }, cache: 'no-store'
       });
     } catch { throw new ApiError(0, 'Não foi possível conectar ao backend.'); }
@@ -109,7 +114,7 @@ export const linoxApi = {
     return response.blob();
   },
   async downloadAttachment(token: string, id: number, filename: string) {
-    const response = await fetch(`/api/attachments/${id}/download`, {headers:{Authorization:`Bearer ${token}`},cache:'no-store'});
+    const response = await fetch(apiUrl(`/attachments/${id}/download`), {headers:{Authorization:`Bearer ${token}`},cache:'no-store'});
     if (!response.ok) throw new ApiError(response.status, `Falha ao baixar anexo (HTTP ${response.status})`);
     const blob = await response.blob(); const url = URL.createObjectURL(blob);
     const link = document.createElement('a'); link.href = url; link.download = filename;

@@ -15,6 +15,7 @@ from typing import Literal
 
 import jwt
 from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Response, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, String, Integer, Boolean, ForeignKey, Text, LargeBinary, select, func, UniqueConstraint, inspect, text
@@ -196,6 +197,23 @@ class PageGrant(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey('users.id'))
 
 app = FastAPI(title='Linox - Backend de permissões (PoC)')
+
+# Permite apenas origens HTTP(S) especificadas; nunca usar curinga com credenciais.
+# O endereço do frontend Render deve ser adicionado no painel do backend
+# em LINOX_ALLOWED_ORIGINS (ex.: https://linox-web-demo.onrender.com).
+_linox_origins = ['http://localhost:5173', 'http://127.0.0.1:5173']
+for _origin in os.environ.get('LINOX_ALLOWED_ORIGINS', '').split(','):
+    _origin = _origin.strip().rstrip('/')
+    if _origin.startswith('https://') and _origin not in _linox_origins:
+        _linox_origins.append(_origin)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_linox_origins,
+    allow_credentials=True,
+    allow_methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allow_headers=['Authorization', 'Content-Type'],
+)
+
 oauth = OAuth2PasswordBearer(tokenUrl='/auth/login')
 
 # Política de retenção PoC: guarda por 90 dias e verifica vencimentos a cada 7 dias.
@@ -420,8 +438,14 @@ def issue_browser_cookie(response: Response, request: Request, session: Session,
     # SameSite=Lax works with Vite's same-origin /api proxy. For HTTPS deployment
     # explicitly set LINOX_COOKIE_SECURE=true behind any TLS reverse proxy.
     secure = os.environ.get('LINOX_COOKIE_SECURE', '').lower() in ('1', 'true', 'yes') or request.url.scheme == 'https'
-    response.set_cookie(key=SESSION_COOKIE, value=raw, httponly=True, secure=secure,
-                        samesite='lax', max_age=SESSION_DAYS * 86400, path='/api/auth')
+    # Na hospedagem o frontend e a API ficam em dominios diferentes. Cookies
+    # cross-site exigem Secure + SameSite=None; alguns navegadores os bloqueiam.
+    public_demo = os.environ.get('LINOX_PUBLIC_DEMO', '').strip() == '1'
+    response.set_cookie(key=SESSION_COOKIE, value=raw, httponly=True,
+                        secure=True if public_demo else secure,
+                        samesite='none' if public_demo else 'lax',
+                        max_age=SESSION_DAYS * 86400,
+                        path='/auth' if public_demo else '/api/auth')
 
 def browser_session(request: Request, session: Session) -> BrowserSession:
     raw = request.cookies.get(SESSION_COOKIE)
@@ -492,7 +516,11 @@ def logout_browser_session(request: Request, response: Response, session: Sessio
         if entry:
             session.delete(entry)
             session.commit()
-    response.delete_cookie(key=SESSION_COOKIE, path='/api/auth', samesite='lax')
+    public_demo = os.environ.get('LINOX_PUBLIC_DEMO', '').strip() == '1'
+    response.delete_cookie(key=SESSION_COOKIE,
+                           path='/auth' if public_demo else '/api/auth',
+                           samesite='none' if public_demo else 'lax',
+                           secure=public_demo)
     return {'ok': True}
 
 @app.post('/auth/login')
