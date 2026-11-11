@@ -8,6 +8,8 @@ export type LinoxAuditEvent = {id: number;created_at: string; actor_email: strin
 export type LinoxAuditResponse = {items: LinoxAuditEvent[];total: number;limit: number;offset: number;retention_days: number;cleanup_every_days: number};
 export type LinoxAttachment = { id: number; name: string; mime_type: string; size: number; uploaded_at: string; uploaded_by: number };
 export type LinoxImportPreview = {filename: string; markdown: string; characters: number};
+export type LinoxAISource = { page_id: number; space_id: number; title: string; excerpt: string };
+export type LinoxAIResponse = { answer: string; sources: LinoxAISource[]; mode: string; generative_ai: boolean };
 export type LinoxSearchItem = { kind: 'space' | 'folder' | 'page'; id: number; space_id: number; space_name: string; title: string; folder_id: number | null; excerpt: string };
 export type LinoxUser = { id: number; email: string; admin: boolean };
 export type LinoxSpace = { id: number; name: string; requester_id: number };
@@ -79,6 +81,7 @@ export const linoxApi = {
   logoutSession: () => request<{ok:boolean}>('/auth/logout', undefined, {method:'POST'}),
   me: (token: string) => request<LinoxUser>('/auth/me', token),
   spaces: (token: string) => request<LinoxSpace[]>('/spaces', token),
+  aiAsk: (token: string, question: string, signal?: AbortSignal) => request<LinoxAIResponse>('/ai/ask', token, {method:'POST',body:JSON.stringify({question}),signal}),
   search: (token: string, query: string) => request<LinoxSearchItem[]>(`/search?q=${encodeURIComponent(query)}`, token),
   tree: (token: string, id: number) => request<LinoxTree>(`/spaces/${id}/tree`, token),
   permissions: (token: string, id: number) => request<LinoxPermission>(`/spaces/${id}/permissions`, token),

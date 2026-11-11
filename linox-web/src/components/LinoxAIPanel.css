@@ -1,0 +1,43 @@
+.lxai-shell{display:flex;flex-direction:column;min-height:0;height:calc(100dvh - 130px);max-height:100%;color:var(--lx-text);gap:17px}
+.lxai-top{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.lxai-eyebrow{font-size:11px;font-weight:800;letter-spacing:.13em;color:var(--lx-primary);margin-bottom:11px}
+.lxai-top h1{font-size:clamp(27px,3.4vw,40px);margin:0 0 5px;line-height:1.15}
+.lxai-green,.lxai-sparkle{color:var(--lx-primary)}
+.lxai-top p{color:var(--lx-muted);margin:0}
+.lxai-clear{border:1px solid var(--lx-border);background:var(--lx-panel);padding:11px 17px;border-radius:12px;color:var(--lx-text);font-weight:650}
+.lxai-clear:hover:not(:disabled){background:var(--lx-hover)}
+.lxai-info{display:flex;align-items:flex-start;gap:11px;border:1px solid var(--lx-border);border-radius:12px;padding:12px 15px;background:var(--lx-panel);color:var(--lx-muted);font-size:12px}
+.lxai-info>span:first-child{color:var(--lx-primary);font-size:18px;line-height:1}
+.lxai-thread{flex:1;min-height:150px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:17px;padding:12px 2px 10px}
+.lxai-empty{margin:auto;display:flex;align-items:center;flex-direction:column;text-align:center;gap:13px;max-width:650px;width:100%;padding:20px}
+.lxai-empty-icon{font-size:30px;border-radius:20px;width:70px;height:70px;background:var(--lx-accent-soft);color:var(--lx-primary);display:grid;place-items:center}
+.lxai-empty h2{margin:0;font-size:25px}
+.lxai-empty p{color:var(--lx-muted);max-width:480px}
+.lxai-suggestions{display:flex;flex-wrap:wrap;justify-content:center;gap:9px;margin-top:12px}
+.lxai-suggestions button{background:var(--lx-panel);border:1px solid var(--lx-border);color:var(--lx-text);border-radius:12px;padding:12px 15px;text-align:left}
+.lxai-suggestions button span{margin-left:12px;color:var(--lx-primary)}
+.lxai-suggestions button:hover{border-color:var(--lx-primary);background:var(--lx-hover)}
+.lxai-message{display:flex;flex-direction:column;align-items:flex-start;max-width:min(850px,92%);border-radius:14px;padding:14px 17px;background:var(--lx-panel);border:1px solid var(--lx-border)}
+.lxai-message.lxai-user{align-self:flex-end;background:var(--lx-accent-soft);border-color:var(--lx-primary)}
+.lxai-message-label{font-weight:800;color:var(--lx-primary);font-size:12px;margin-bottom:7px}
+.lxai-message-body{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--lx-text);font-size:14px;line-height:1.65}
+.lxai-error{border-color:#d07575}
+.lxai-source-heading{font-size:12px;font-weight:800;color:var(--lx-muted);margin:16px 0 9px}
+.lxai-sources{width:100%}
+.lxai-source{width:100%;display:flex;gap:12px;align-items:center;text-align:left;border:1px solid var(--lx-border);background:var(--lx-panel-raised);color:var(--lx-text);border-radius:11px;padding:12px;margin-top:7px}
+.lxai-source:hover{border-color:var(--lx-primary)}
+.lxai-source>span:nth-child(2){min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}
+.lxai-source strong{font-weight:750;overflow-wrap:anywhere}
+.lxai-source small{font-size:12px;color:var(--lx-muted);overflow-wrap:anywhere}
+.lxai-file,.lxai-source-arrow{color:var(--lx-primary);font-size:21px}
+.lxai-loading{color:var(--lx-muted);font-size:13px;padding:8px}
+.lxai-compose{border:1px solid var(--lx-border);padding:13px 15px 11px;border-radius:15px;background:var(--lx-panel);box-shadow:var(--lx-shadow)}
+.lxai-input-label{display:block;color:var(--lx-muted);font-weight:700;font-size:11px;margin-bottom:7px}
+.lxai-compose-row{display:flex;gap:9px}
+.lxai-compose-row input{flex:1;min-width:0;border:1px solid var(--lx-border);border-radius:10px;padding:13px 14px;background:var(--lx-panel-raised);color:var(--lx-text);outline:none}
+.lxai-compose-row input::placeholder{color:var(--lx-dim)}
+.lxai-compose-row input:focus{border-color:var(--lx-primary)}
+.lxai-compose-row button{border:none;border-radius:10px;background:var(--lx-primary);color:var(--lx-primary-text);font-weight:800;padding:10px 18px}
+.lxai-compose-row button span{margin-left:5px}
+.lxai-compose-footnote{font-size:11px;color:var(--lx-dim);margin-top:9px}
+@media(max-width:700px){.lxai-shell{height:calc(100dvh - 115px);gap:10px}.lxai-top h1{font-size:27px}.lxai-message{max-width:97%}.lxai-compose-row button{padding:10px}.lxai-empty{padding:12px}.lxai-top{align-items:flex-start}}

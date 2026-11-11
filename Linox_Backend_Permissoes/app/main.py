@@ -1371,3 +1371,130 @@ def update_catalog_app(app_key: str, data: AppCatalogUpdate,
     session.commit()
     audit_write(session, user.id, user.email, 'APP_CATALOGO_ATUALIZADO', f'app:{app_key}:habilitado={data.enabled}')
     return catalog_out(item, session)
+
+# LinoX AI v0.4 — pesquisa de páginas com correspondência aproximada.
+# PoC local, sem LLM ou conexão externa. Todas as verificações de autorização
+# são efetuadas ANTES de pesquisar/retornar o conteúdo de uma página.
+import difflib
+import re as _linox_re
+import unicodedata as _linox_unicode
+from html import unescape as _linox_unescape
+
+_LINOX_STOPWORDS = frozenset({
+    'a', 'as', 'o', 'os', 'um', 'uma', 'uns', 'umas', 'de', 'da', 'do', 'das', 'dos',
+    'em', 'no', 'na', 'nos', 'nas', 'para', 'por', 'com', 'sobre', 'que', 'qual',
+    'quais', 'como', 'onde', 'quando', 'eu', 'me', 'minha', 'meu', 'tem', 'ha',
+    'funciona', 'funcionam', 'encontro', 'encontrar', 'preciso', 'pode', 'posso',
+    'documento', 'documentos', 'pagina', 'paginas', 'linox'
+})
+
+def _linox_fold(text: str) -> str:
+    normalized = _linox_unicode.normalize('NFKD', (text or '').casefold())
+    normalized = ''.join(ch for ch in normalized if not _linox_unicode.combining(ch))
+    return ' '.join(_linox_re.findall(r'[a-z0-9]+', normalized))
+
+def _linox_words(text: str) -> list[str]:
+    return list(dict.fromkeys(word for word in _linox_fold(text).split()
+                              if len(word) >= 2 and word not in _LINOX_STOPWORDS))[:12]
+
+def _linox_content(html_text: str) -> str:
+    # Extrai texto; scripts/styles jamais devem aparecer na resposta.
+    no_script = _linox_re.sub(r'<(script|style)\b[^>]*>.*?</\1>', ' ', html_text or '', flags=_linox_re.I | _linox_re.S)
+    return ' '.join(_linox_unescape(_linox_re.sub(r'<[^>]*>', ' ', no_script)).split())
+
+def _linox_match_word(word: str, candidate_words: set[str]) -> float:
+    if word in candidate_words:
+        return 1.0
+    if len(word) < 4:
+        return 0.0
+    # Pequenas diferenças como 'feria' vs. 'ferias', sem depender de bibliotecas externas.
+    similar = difflib.get_close_matches(word, candidate_words, n=1, cutoff=0.83)
+    return 0.75 if similar else 0.0
+
+def _linox_scored_page(query: str, page: Page) -> dict | None:
+    title = _linox_fold(page.title)
+    # Limite de leitura por página nesta PoC: não é um índice de busca para produção.
+    content = _linox_content((page.content or '')[:100000])
+    content_folded = _linox_fold(content)
+    words = _linox_words(query)
+    if not words:
+        return None
+    title_words = set(title.split())
+    content_words = set(content_folded.split())
+    matched = 0
+    score = 0.0
+    for word in words:
+        t = _linox_match_word(word, title_words)
+        c = _linox_match_word(word, content_words)
+        if t or c:
+            matched += 1
+            score += (5.0 * t) + (1.0 * c)
+    # Evita resultados por um único termo solto em perguntas longas.
+    required = 2 if len(words) >= 3 else 1
+    if matched < required:
+        return None
+    query_folded = _linox_fold(query)
+    if query_folded and query_folded in title:
+        score += 12
+    elif len(words) >= 2 and all(word in title_words for word in words):
+        score += 6
+    # Trecho legível e contextual mesmo quando apenas o título foi encontrado.
+    excerpt = ''
+    if content:
+        first_position = None
+        for word in words:
+            match = _linox_re.search(r'\b' + _linox_re.escape(word) + r'\b', content_folded)
+            if match:
+                first_position = match.start()
+                break
+        # Posição aproximada: acentos removidos podem deslocar índices.
+        start = max(0, (first_position or 0) - 65)
+        if start > 0:
+            start = content.rfind(' ', 0, start) + 1
+        excerpt = ('…' if start else '') + content[start:start + 220]
+        if start + 220 < len(content):
+            excerpt += '…'
+    return {'score': score, 'excerpt': excerpt}
+
+class LinoXAIQuestion(BaseModel):
+    question: str = Field(min_length=2, max_length=120)
+
+@app.post('/ai/ask', tags=['LinoX AI'])
+def linox_ai_ask(body: LinoXAIQuestion,
+                 user: User = Depends(current_user),
+                 session: Session = Depends(db)):
+    question = ' '.join(body.question.split())
+    if len(question) < 2:
+        fail('Pergunta muito curta', 422)
+    # Obtém somente espaços autorizados para o usuário autenticado.
+    visible_spaces = (session.scalars(select(Space).where(Space.deleted_at.is_(None))).all()
+                      if user.admin else
+                      session.scalars(select(Space).join(Membership).where(
+                          Space.deleted_at.is_(None), Membership.user_id == user.id,
+                          Membership.manager_approved == True)).all())
+    hits = []
+    for space in visible_spaces:
+        pages = session.scalars(select(Page).where(
+            Page.space_id == space.id, Page.deleted_at.is_(None))).all()
+        for page in pages:
+            try:
+                page_access(session, user, page)
+            except HTTPException:
+                continue
+            match = _linox_scored_page(question, page)
+            if match is not None:
+                hits.append((match['score'], page.id, {
+                    'page_id': page.id, 'space_id': page.space_id,
+                    'title': page.title, 'excerpt': match['excerpt']
+                }))
+    hits.sort(key=lambda hit: (-hit[0], hit[1]))
+    sources = [hit[2] for hit in hits[:5]]
+    if not sources:
+        return {
+            'answer': 'Não encontrei páginas acessíveis relacionadas à pesquisa.',
+            'sources': [], 'mode': 'authorized_search', 'generative_ai': False,
+        }
+    return {
+        'answer': f'Encontrei {len(sources)} página(s) acessível(is) relacionadas à pesquisa. Consulte as fontes abaixo.',
+        'sources': sources, 'mode': 'authorized_search', 'generative_ai': False,
+    }
