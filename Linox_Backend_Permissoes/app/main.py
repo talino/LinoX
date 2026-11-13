@@ -161,7 +161,7 @@ class CalendarEvent(Base):
     starts_at: Mapped[str] = mapped_column(String(40), index=True)
     ends_at: Mapped[str] = mapped_column(String(40))
     created_by: Mapped[int] = mapped_column(ForeignKey('users.id'))
-    all_day: Mapped[bool] = mapped_column(Boolean, default=False, server_default='0')
+    all_day: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text('false'))
 
 class CustomTemplate(Base):
     """Corporate templates: only admins may create/change; drafts hidden from readers."""
@@ -172,7 +172,7 @@ class CustomTemplate(Base):
     icon: Mapped[str] = mapped_column(String(20), default='📄')
     description: Mapped[str] = mapped_column(String(400), default='')
     html: Mapped[str] = mapped_column(Text, default='')
-    published: Mapped[bool] = mapped_column(Boolean, default=False, server_default='0')
+    published: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text('false'))
     created_by: Mapped[int] = mapped_column(ForeignKey('users.id'))
     updated_at: Mapped[str] = mapped_column(String(40))
     approval_status: Mapped[str] = mapped_column(String(20), default='draft', server_default='draft')
@@ -1324,13 +1324,13 @@ with engine.begin() as conn:
         if col not in existing:
             conn.execute(text(f'ALTER TABLE custom_templates ADD COLUMN {col} {definition}'))
     # Modelos publicados antes da implantação continuam disponíveis no catálogo.
-    conn.execute(text("UPDATE custom_templates SET approval_status='approved' WHERE published=1 AND approval_status='draft'"))
+    conn.execute(text("UPDATE custom_templates SET approval_status='approved' WHERE published=TRUE AND approval_status='draft'"))
 
 
 # Migração aditiva: eventos antigos são considerados eventos com horário.
 with engine.begin() as conn:
     if 'all_day' not in {c['name'] for c in inspect(conn).get_columns('calendar_events')}:
-        conn.execute(text("ALTER TABLE calendar_events ADD COLUMN all_day BOOLEAN NOT NULL DEFAULT 0"))
+        conn.execute(text("ALTER TABLE calendar_events ADD COLUMN all_day BOOLEAN NOT NULL DEFAULT FALSE"))
 
 # Migração de esquema aditiva, sem recriar tabelas ou apagar conteúdo da PoC.
 with engine.begin() as conn:
