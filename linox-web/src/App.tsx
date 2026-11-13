@@ -19,7 +19,7 @@ import { linoxApi, type LinoxUser, type LinoxSpace, type LinoxTree, type LinoxPa
 
 type Language = 'pt-BR' | 'en-US';
 type Theme = 'dark' | 'light';
-type Screen = 'home' | 'document' | 'settings' | 'ai' | 'admin' | 'trash' | 'audit' | 'recent' | 'calendar' | 'templates' | 'apps';
+type Screen = 'home' | 'overview' | 'spaces' | 'document' | 'settings' | 'ai' | 'admin' | 'trash' | 'audit' | 'recent' | 'calendar' | 'templates' | 'apps';
 const THEME_KEY = 'linox-preference-theme-v1';
 const LANGUAGE_KEY = 'linox-preference-language-v1';
 // Guarda apenas identificadores da navegação (nunca tokens ou credenciais).
@@ -28,7 +28,7 @@ type SavedNavigation = { userId: number; screen: Screen; spaceId: number | null;
 function readSavedNavigation(): SavedNavigation | null {
   try {
     const data = JSON.parse(sessionStorage.getItem(NAV_KEY) ?? 'null') as SavedNavigation | null;
-    const screens: Screen[] = ['home','document','settings','ai','admin','trash','audit','recent','calendar','templates','apps'];
+    const screens: Screen[] = ['home','overview','spaces','document','settings','ai','admin','trash','audit','recent','calendar','templates','apps'];
     if (!data || !Number.isInteger(data.userId) || !screens.includes(data.screen)) return null;
     if (data.spaceId !== null && !Number.isInteger(data.spaceId)) return null;
     if (data.pageId !== null && !Number.isInteger(data.pageId)) return null;
@@ -78,7 +78,7 @@ export default function App() {
   const [permission, setPermission] = useState<LinoxPermission | null>(null);
   const [page, setPage] = useState<LinoxPage | null>(null);
   const [historyOpen,setHistoryOpen] = useState(false);
-  const [screen, setScreen] = useState<Screen>('home');
+  const [screen, setScreen] = useState<Screen>('overview');
   const [appsExpanded, setAppsExpanded] = useState(false);
   const [selectedAppKey, setSelectedAppKey] = useState<string | null>(null);
   const [recentPages, setRecentPages] = useState<LinoxRecentPage[]>([]);
@@ -106,6 +106,7 @@ export default function App() {
   const [requesterId, setRequesterId] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const pendingNavigation = useRef<SavedNavigation | null>(readSavedNavigation());
+  const firstAuthorizedSpaceLoad = useRef(true);
   // Salvar somente a localização da página depois que a sessão estiver pronta.
   useEffect(() => {
     if (!token || !user || restoringSession || pendingNavigation.current) return;
@@ -163,7 +164,7 @@ export default function App() {
   const logout = useCallback(() => {
     void linoxApi.logoutSession().catch(() => { /* reset local mesmo offline */ });
     setToken(null); setUser(null); setSpaces([]); setSpaceId(null); setTree(null); setPermission(null);
-    setPage(null); setPassword(''); setIsEditing(false); setScreen('home'); setError(''); setSearch('');setSearchOpen(false);pendingSearch.current=null;
+    setPage(null); setPassword(''); setIsEditing(false); setScreen('overview'); setError(''); setSearch('');setSearchOpen(false);pendingSearch.current=null;
     setSelectedFolderId(null); setExpandedFolderIds([]);
     pendingNavigation.current = null;
     sessionStorage.removeItem(NAV_KEY);
@@ -192,7 +193,7 @@ export default function App() {
   useEffect(() => {
     if (!token || spaceId === null) { setTree(null); setPermission(null); setPage(null); return; }
     let active = true;
-    setTree(null); setPermission(null); setPage(null); setIsEditing(false); setError(''); setScreen('home');
+    setTree(null); setPermission(null); setPage(null); setIsEditing(false); setError(''); setScreen(firstAuthorizedSpaceLoad.current ? 'overview' : 'home'); firstAuthorizedSpaceLoad.current = false;
     setSelectedFolderId(null); setExpandedFolderIds([]);
     Promise.all([linoxApi.tree(token, spaceId), linoxApi.permissions(token, spaceId)]).then(([data, rights]) => {
       if (active) {
@@ -212,8 +213,10 @@ export default function App() {
             const allowed = saved.spaceId === spaceId;
             if (saved.screen === 'admin' || saved.screen === 'trash') {
               if (rights.admin) setScreen(saved.screen);
-            } else if (saved.screen === 'settings' || saved.screen === 'ai' || saved.screen === 'recent' || saved.screen === 'calendar' || saved.screen === 'templates') {
+            } else if (saved.screen === 'overview' || saved.screen === 'spaces' || saved.screen === 'settings' || saved.screen === 'ai' || saved.screen === 'recent' || saved.screen === 'calendar' || saved.screen === 'templates') {
               setScreen(saved.screen);
+            } else if (allowed && saved.screen === 'home' && saved.folderId === null) {
+              setScreen('home');
             } else if (allowed && saved.screen === 'document' && saved.pageId !== null &&
                        data.pages.some(p => p.id === saved.pageId)) {
               setSelectedFolderId(data.pages.find(p => p.id === saved.pageId)?.folder_id ?? null);
@@ -432,7 +435,7 @@ export default function App() {
       <p className="lx-muted lx-auth-note">PoC local. Não utilize credenciais corporativas reais.</p>
       <div className="lx-auth-preferences"><button type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{mark(theme === 'dark' ? 'sun':'moon')} {t(theme === 'dark' ? 'Tema claro':'Tema escuro')}</button><button type="button" onClick={() => setLang(lang === 'pt-BR' ? 'en-US':'pt-BR')}>{lang === 'pt-BR' ? 'EN':'PT'}</button></div>
     </form></div> : <>
-      <header className="lx-topbar"><div className="lx-top-left"><button className="lx-icon-button lx-hamburger" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu">☰</button><button className="lx-brand" onClick={() => setScreen('home')}><span className="lx-brand-symbol">L<span>✦</span></span><span className="lx-brand-name">Lino<span>X</span></span></button></div>
+      <header className="lx-topbar"><div className="lx-top-left"><button className="lx-icon-button lx-hamburger" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu">☰</button><button className="lx-brand" onClick={() => setScreen('overview')}><span className="lx-brand-symbol">L<span>✦</span></span><span className="lx-brand-name">Lino<span>X</span></span></button></div>
         <div className="lx-header-search lx-search-root">{mark('search')}<input value={search} onChange={e => {setSearch(e.target.value);setSearchOpen(true);}} onFocus={() => setSearchOpen(true)} onKeyDown={e => { if(e.key==='Escape')setSearchOpen(false);if(e.key==='Enter' && searchResults.length)chooseSearchResult(searchResults[0]); }} placeholder={t('Pesquisar no conhecimento...')} aria-label={t('Pesquisar no conhecimento...')} />{search && <button type="button" className="lx-search-clear" onClick={()=>{setSearch('');setSearchOpen(false);}}>×</button>}
         {searchOpen && search.trim().length >= 2 && <div className="lx-search-dropdown" role="listbox">
           <div className="lx-search-top">{lang==='pt-BR'?'Resultados autorizados':'Authorized results'}<button type="button" onClick={()=>setSearchOpen(false)} aria-label="Fechar">×</button></div>
@@ -443,7 +446,7 @@ export default function App() {
       <div className="lx-workspace">
         <aside className={`lx-sidebar ${menuOpen ? 'is-open' : ''}`}><div className="lx-sidebar-inner">
           <div className="lx-sidebar-caption">WORKSPACE</div><div className="lx-workspace-label"><span className="lx-workspace-mark">{mark('layers')}</span><div><strong>Linox Workspace</strong></div></div>
-          <div className="lx-sidebar-group"><button className={`lx-nav-item ${screen === 'home' ? 'is-active' : ''}`} onClick={() => {setScreen('home');setMenuOpen(false);}}>{mark('layers')}<span>{t('Visão geral')}</span></button><button className={`lx-nav-item ${screen === 'ai' ? 'is-active' : ''}`} onClick={() => {setScreen('ai');setMenuOpen(false);}}>{mark('sparkles')}<span>LinoX AI</span></button><button className={`lx-nav-item ${screen === 'settings' ? 'is-active' : ''}`} onClick={() => {setScreen('settings');setMenuOpen(false);}}>{mark('settings')}<span>{t('Configurações')}</span></button></div>
+          <div className="lx-sidebar-group"><button className={`lx-nav-item ${screen === 'overview' ? 'is-active' : ''}`} onClick={() => {setScreen('overview');setMenuOpen(false);}}>{mark('layers')}<span>{t('Visão geral')}</span></button><button className={`lx-nav-item ${screen === 'spaces' ? 'is-active' : ''}`} onClick={() => {setScreen('spaces');setMenuOpen(false);}}>{mark('apps')}<span>{t('Espaços')}</span></button><button className={`lx-nav-item ${screen === 'ai' ? 'is-active' : ''}`} onClick={() => {setScreen('ai');setMenuOpen(false);}}>{mark('sparkles')}<span>LinoX AI</span></button><button className={`lx-nav-item ${screen === 'settings' ? 'is-active' : ''}`} onClick={() => {setScreen('settings');setMenuOpen(false);}}>{mark('settings')}<span>{t('Configurações')}</span></button></div>
           <div className="lx-sidebar-group">
             <button type="button" className={`lx-nav-item ${screen === 'recent' ? 'is-active' : ''}`} onClick={() => {setScreen('recent');setMenuOpen(false);}}>{mark('clock')}<span>{lang === 'pt-BR' ? 'Páginas Recentes' : 'Recent Pages'}</span></button>
             <button type="button" className={`lx-nav-item ${screen === 'calendar' ? 'is-active' : ''}`} onClick={() => {setScreen('calendar');setMenuOpen(false);}}>{mark('calendar')}<span>{lang === 'pt-BR' ? 'Calendário' : 'Calendar'}</span></button>
@@ -465,7 +468,21 @@ export default function App() {
         <main className="lx-main"><div className="lx-main-inner">
           {error && <p className="lx-form-error" role="alert">{error}<button onClick={() => setError('')} aria-label="Fechar">×</button></p>}
           {saveNotice && <p role="status" className="lx-admin-success">{saveNotice}<button type="button" onClick={() => setSaveNotice('')} style={{float:'right',border:0,background:'transparent',color:'inherit',cursor:'pointer'}} aria-label="Fechar aviso">×</button></p>}
-          {screen === 'apps' && token ? <AppsPanel token={token} isAdmin={Boolean(user.admin)} lang={lang} selectedAppKey={selectedAppKey} onSelectApp={setSelectedAppKey} />
+          {screen === 'overview' ? <section className="lx-premium-view" aria-label={lang === 'pt-BR' ? 'Visão geral' : 'Overview'}>
+            <div className="lx-premium-kicker">{lang === 'pt-BR' ? 'CONHECIMENTO DA ORGANIZAÇÃO' : 'ORGANIZATION KNOWLEDGE'}</div>
+            <div className="lx-premium-head"><div><h1>{lang === 'pt-BR' ? 'Bem-vindo ao LinoX' : 'Welcome to LinoX'}</h1><p>{lang === 'pt-BR' ? 'Acesse seus espaços e continue de onde parou.' : 'Access your spaces and pick up where you left off.'}</p></div>{user.admin && <button type="button" className="lx-primary-button" onClick={() => {setRequesterId(String(user.id));setNewSpace(true);}}>{mark('plus')}{t('Criar espaço')}</button>}</div>
+            <div className="lx-premium-stats"><div><span>{mark('layers')}</span><small>{lang==='pt-BR'?'Espaços acessíveis':'Accessible spaces'}</small><strong>{spaces.length}</strong></div><div><span>{mark('folder')}</span><small>{lang==='pt-BR'?'Pastas do espaço atual':'Current space folders'}</small><strong>{tree?.folders.length ?? '—'}</strong></div><div><span>{mark('file')}</span><small>{lang==='pt-BR'?'Páginas visíveis no espaço':'Visible pages in space'}</small><strong>{tree?.pages.length ?? '—'}</strong></div></div>
+            <div className="lx-premium-section-head"><div><h2>{lang==='pt-BR'?'Seus espaços':'Your spaces'}</h2><p>{lang==='pt-BR'?'Somente espaços autorizados para sua conta.':'Only spaces authorized for your account.'}</p></div><button className="lx-text-action" onClick={()=>setScreen('spaces')}>{lang==='pt-BR'?'Ver todos':'View all'} →</button></div>
+            <div className="lx-premium-space-grid">{spaces.slice(0,6).map((sp, index)=><button type="button" key={sp.id} className="lx-premium-space-card" onClick={()=>{setSpaceId(sp.id);setSelectedFolderId(null);setScreen('home');}}><span className={`lx-premium-space-icon lx-premium-variant-${index%4}`}>{sp.name.trim().slice(0,2).toUpperCase()}</span><strong>{sp.name}</strong><small>{lang==='pt-BR'?'Abrir documentação deste espaço':'Open this space documentation'}</small><span className="lx-premium-card-footer">{mark('folder')} {lang==='pt-BR'?'Explorar espaço':'Explore space'} <span aria-hidden="true">→</span></span></button>)}{spaces.length===0 && <div className="lx-empty-state">{t('Nenhum espaço disponível para seu usuário.')}</div>}</div>
+            <div className="lx-premium-section-head"><div><h2>{lang==='pt-BR'?'Continuar trabalhando':'Continue working'}</h2><p>{lang==='pt-BR'?'Abra a documentação do espaço selecionado.':'Open the selected space documentation.'}</p></div></div>
+            {selectedSpace ? <button className="lx-premium-continue" onClick={()=>setScreen('home')}><span className="lx-premium-space-icon">{mark('file')}</span><span><strong>{selectedSpace.name}</strong><small>{lang==='pt-BR'?'Documentação e pastas':'Documentation and folders'}</small></span><span aria-hidden="true">→</span></button> : <div className="lx-empty-state">{t('Nenhum espaço disponível para seu usuário.')}</div>}
+          </section>
+          : screen === 'spaces' ? <section className="lx-premium-view" aria-label={t('Espaços')}>
+            <div className="lx-premium-kicker">{lang === 'pt-BR' ? 'CONHECIMENTO DA ORGANIZAÇÃO' : 'ORGANIZATION KNOWLEDGE'}</div>
+            <div className="lx-premium-head"><div><h1>{t('Espaços')}</h1><p>{lang === 'pt-BR' ? 'Encontre e organize o conhecimento que você pode acessar.' : 'Find and organize knowledge you can access.'}</p></div>{user.admin && <button type="button" className="lx-primary-button" onClick={() => {setRequesterId(String(user.id));setNewSpace(true);}}>{mark('plus')}{t('Criar espaço')}</button>}</div>
+            <div className="lx-premium-space-grid">{spaces.map((sp,index)=><button type="button" className="lx-premium-space-card" key={sp.id} onClick={()=>{setSpaceId(sp.id);setSelectedFolderId(null);setScreen('home');}}><span className={`lx-premium-space-icon lx-premium-variant-${index%4}`}>{sp.name.trim().slice(0,2).toUpperCase()}</span><strong>{sp.name}</strong><small>{lang==='pt-BR'?'Documentação do espaço • acesso autorizado':'Space documentation • authorized access'}</small><span className="lx-premium-card-footer">{mark('folder')} {lang==='pt-BR'?'Abrir espaço':'Open space'} <span aria-hidden="true">→</span></span></button>)}{spaces.length===0 && <div className="lx-empty-state">{t('Nenhum espaço disponível para seu usuário.')}</div>}</div>
+          </section>
+          : screen === 'apps' && token ? <AppsPanel token={token} isAdmin={Boolean(user.admin)} lang={lang} selectedAppKey={selectedAppKey} onSelectApp={setSelectedAppKey} />
           : screen === 'templates' ? <TemplatesPanel lang={lang} token={token ?? ''} isAdmin={Boolean(user.admin)} spaceName={selectedSpace?.name ?? ''} folders={visibleFolders.map(f => ({ id: f.id, name: f.name, parentId: f.parent_id }))} canEdit={Boolean(permission?.can_edit)} onUse={createFromTemplate} />
           : screen === 'calendar' && token ? <CalendarPanel token={token} spaces={spaces} lang={lang} onError={handleError}/>
           : screen === 'recent' ? <section className="lx-recent-view">
