@@ -575,6 +575,60 @@ def new_space(body: SpaceIn, user: User = Depends(current_user), session: Sessio
     session.commit(); session.refresh(sp)
     return space_out(sp)
 
+# LINOX_DIRECT_ASSIGN_POC_V1 — somente em laboratório; nunca habilitar sem aprovação corporativa.
+# A rota NÃO consulta Helix, NÃO requer chamado e NÃO afirma aprovação gerencial.
+# O esquema legado tem colunas ticket NOT NULL e manager_approved como filtro de ACL.
+# Mantê-las com uma chave técnica POC e True significa apenas "vínculo ativo";
+# nenhuma aprovação de gerente foi obtida, simulada ou registrada como fato.
+from uuid import UUID as _LinoxUUID
+
+class DirectSpaceAssignmentPoC(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    user_id: int = Field(ge=1)
+    level: Literal['view', 'edit'] = 'edit'
+    request_key: _LinoxUUID
+
+@app.post('/admin/spaces/direct', status_code=201)
+def create_direct_space_poc(body: DirectSpaceAssignmentPoC,
+                            user: User = Depends(current_user),
+                            session: Session = Depends(db)):
+    admin_only(user)
+    if os.environ.get('LINOX_ENABLE_DIRECT_ASSIGN_POC', '').strip() != '1':
+        fail('Atribuição direta desabilitada neste ambiente (PoC)', 403)
+    name = body.name.strip()
+    if not name: fail('Nome obrigatório', 422)
+    target = session.get(User, body.user_id)
+    if target is None: fail('Usuário não cadastrado no LinoX', 404)
+    technical_key = 'POC-DIRECT-' + str(body.request_key)
+    try:
+        existing = session.scalar(select(Space).where(Space.ticket == technical_key))
+        if existing:
+            member = session.scalar(select(Membership).where(
+                Membership.user_id == body.user_id,
+                Membership.space_id == existing.id))
+            if (existing.deleted_at is not None or existing.requester_id != body.user_id
+                    or existing.name != name or member is None or member.level != body.level):
+                fail('Esta operação já foi utilizada com outros parâmetros', 409)
+            return {'space': space_out(existing), 'assigned_to': target.email,
+                    'level': member.level, 'created': False}
+        space = Space(name=name, requester_id=target.id, ticket=technical_key)
+        session.add(space)
+        session.flush()  # Obtém ID na mesma transação; nada está persistido até commit.
+        session.add(Membership(
+            user_id=target.id, space_id=space.id, level=body.level,
+            ticket=technical_key, manager_approved=True))
+        session.add(AuditEvent(
+            created_at=audit_now(), actor_id=user.id, actor_email=user.email[:255],
+            action='ATRIBUICAO_DIRETA_POC',
+            resource=f'space:{space.id};user:{target.id};level:{body.level}',
+            result='SUCESSO'))
+        session.commit()
+        return {'space': space_out(space), 'assigned_to': target.email,
+                'level': body.level, 'created': True}
+    except Exception:
+        session.rollback()
+        raise
+
 @app.get('/spaces')
 def list_spaces(user: User = Depends(current_user), session: Session = Depends(db)):
     stmt = select(Space).where(Space.deleted_at.is_(None)) if user.admin else select(Space).join(Membership).where(Space.deleted_at.is_(None), Membership.user_id == user.id, Membership.manager_approved == True)
